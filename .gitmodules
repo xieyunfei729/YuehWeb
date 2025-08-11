@@ -1,0 +1,3 @@
+[submodule "YuehWeb"]
+	path = YuehWeb
+	url = https://github.com/papaya423/YuehWeb.git
