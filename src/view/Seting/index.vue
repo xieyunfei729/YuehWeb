@@ -45,34 +45,25 @@
         <!-- 修改设备连接部分 -->
         <div class="setting-item">
           <span class="label">设备状态：</span>
-          <el-tag :type="isConnected ? 'success' : 'danger'">
-            {{ isConnected ? '已连接' : '未连接' }}
+          <el-tag :type="!useUserstore.isConnecting ? 'success' : 'danger'">
+            {{ !useUserstore.isConnecting ? '已连接' : '未连接' }}
           </el-tag>
-          <span v-if="isConnected" class="device-info">
-            {{ deviceInfo }}
+          <span v-if="!useUserstore.isConnecting" class="device-info">
+            {{ useUserstore.keyboard.name }}
           </span>
         </div>
 
         <div class="setting-item">
-
-          <el-button type="success" @click="connectDevice" :disabled="isConnected || isConnecting"
-            :loading="isConnecting">
+          <el-button type="success" @click="connectDevice" :disabled="!useUserstore.isConnecting"
+            :loading="isConnected">
             <i class="el-icon-link"></i>
-            {{ isConnecting ? '连接中...' : '连接设备' }}
+            {{ isConnected ? '连接中...' : '连接设备' }}
           </el-button>
-          <el-button type="danger" @click="disconnectDevice" :disabled="!isConnected || isConnecting">
+          <el-button type="danger" @click="disconnectDevice" :disabled="useUserstore.isConnecting">
             <i class="el-icon-close"></i> 断开连接
           </el-button>
         </div>
-
-        <div class="setting-item">
-          <el-checkbox v-model="autoConnect" @change="handleAutoConnectChange">
-            启动时自动连接
-          </el-checkbox>
-          <el-alert v-if="autoConnect && !isConnected" title="需要手动连接一次设备才能启用自动连接" type="info" :closable="false"
-            show-icon style="margin-top: 10px;" />
-        </div>
-
+        <span v-if="useUserstore.isConnecting">{{ deviceStatus }}</span>
       </el-card>
 
 
@@ -85,23 +76,13 @@
           </div>
         </template>
 
-        <div class="setting-item">
-          <span class="label">按键响应延迟：</span>
-          <el-slider v-model="responseDelay" :min="0" :max="500" :step="10" show-input :formatter="formatDelay"
-            @change="handleDelayChange" />
-        </div>
-
-        <div class="setting-item">
-          <el-checkbox v-model="enableMacro" @change="handleMacroToggle">
-            启用宏功能
-          </el-checkbox>
-        </div>
-
-        <div class="setting-item">
-          <el-checkbox v-model="rgbEffects" @change="handleRgbToggle">
-            RGB灯光效果
-          </el-checkbox>
-        </div>
+         <el-input type="textarea" :rows="5" placeholder="输入要发送的数据" v-model="inputData1"
+              style="margin-bottom: 10px;" />
+          <el-button type="success" @click="send">发送数据</el-button>
+          <div v-if="receivedData.length > 0" style="margin-top: 20px;">
+            <h4>接收到的数据：</h4>
+            <el-input type="textarea" :rows="5" :value="receivedData" readonly />
+          </div>
       </el-card>
     </div>
 
@@ -118,20 +99,23 @@
 </template>
 
 <script setup>
-import { ref, onMounted, computed } from 'vue'
+import { ref, computed } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useKeyboardStore } from '@/stores/keyboardStore'
 import { JosnGet } from "@/api/josnget";
+import useUserStore from '@/stores/useUserStore'
 
+const useUserstore = useUserStore();
 
 const keyboard = useKeyboardStore()
-const isConnecting = ref(false)
-
+const isConnected = ref(false);
 // 设备状态相关
 const deviceStatus = ref('')
 const device = ref(null)
 const inputData = ref('fe 02')
+const inputData1 = ref('')
 const receivedData = ref('')
+const receivedData1 = ref('')
 const configData = ref(null)
 const isFetchingConfig = ref(false)
 const MSG_LEN = 32
@@ -152,36 +136,7 @@ const soundType = computed({
   set: (val) => keyboard.soundType = val
 })
 
-const autoConnect = computed({
-  get: () => keyboard.autoConnect,
-  set: (val) => keyboard.autoConnect = val
-})
 
-const responseDelay = computed({
-  get: () => keyboard.responseDelay,
-  set: (val) => keyboard.responseDelay = val
-})
-
-const enableMacro = computed({
-  get: () => keyboard.enableMacro,
-  set: (val) => keyboard.enableMacro = val
-})
-
-const rgbEffects = computed({
-  get: () => keyboard.rgbEffects,
-  set: (val) => keyboard.rgbEffects = val
-})
-
-// 计算属性
-const isConnected = computed(() => keyboard.connected)
-const isRefreshing = computed(() => keyboard.isRefreshing)
-
-const deviceInfo = computed(() => {
-  if (keyboard.currentDevice) {
-    return `制造商: ${keyboard.currentDevice.manufacturerName || '未知'} | 产品: ${keyboard.currentDevice.productName || '未知'}`
-  }
-  return '无设备信息'
-})
 
 const soundOptions = [
   { value: 'mechanical', label: '机械键盘音效' },
@@ -190,85 +145,68 @@ const soundOptions = [
   { value: 'custom', label: '自定义音效' }
 ]
 
+const hidDevice = ref('');
+
 // 设备连接函数
 const connectDevice = async () => {
   try {
-    isConnecting.value = false;
-    await connectHIDDevice();
-    await sendHIDData();
+    isConnected.value = true;
+    if (!("hid" in navigator)) {
+        ElMessage.error("浏览器不支持 WebHID")
+        return
+    }
+
+    deviceStatus.value = "正在请求设备..."
+    const devices = await navigator.hid.requestDevice({
+        filters: [{ usagePage: 65376, usage: 97 }]
+    })
+    if (devices.length === 0) {
+      deviceStatus.value = "未选择任何设备"
+      return
+    }
+    hidDevice.value = devices[0]
+    useUserstore.name = hidDevice.value.productName;
+    deviceStatus.value = `正在连接设备: ${hidDevice.value.productName}...`
+    if(!hidDevice.value.opened){
+        await hidDevice.value.open()
+    }   
+    device.value = hidDevice.value
+    deviceStatus.value = `已连接设备: ${hidDevice.value.productName}`
+    hidDevice.value.addEventListener("inputreport", event => {
+        const data = new Uint8Array(event.data.buffer)
+        logReceivedData(data)
+    })
+    await sleep1Seconds();
+    const hexString = inputData.value.trim()
+    const hexArray = hexString.split(/\s+/)
+    const uint8Array = new Uint8Array(32)
+    for (let i = 0; i < 32; i++) {
+      if (i < hexArray.length) {
+        uint8Array[i] = parseInt(hexArray[i], 16)
+      } else {
+        uint8Array[i] = 0
+      }
+    }
+    await device.value.sendReport(0x0, uint8Array)
+    await sleep1Seconds();
     await fetchConfig();
-if (keyboard.keyboardplay) {
-      ElMessage.success('设备连接成功');
+    if (useUserstore.keyboard) {
+         ElMessage.success('设备连接成功');
+         useUserstore.init = false;
+         useUserstore.isConnecting = false;
     } else {
-      throw new Error("键盘配置数据获取失败");
+        throw new Error("键盘配置数据获取失败");
     }
   } catch (error) {
     console.error("键盘连接失败：", error);
     ElMessage.error(`连接失败: ${error.message || "未知错误"}`);
   } finally {
-    isConnecting.value = true;
+    isConnected.value = false;
   }
 };
 
-
-const disconnectDevice = async () => {
-  await keyboard.disconnectDevice()
-  ElMessage.info('设备已断开')
-}
-
-// HID 设备相关函数
-const connectHIDDevice = async () => {
-  try {
-    if (!("hid" in navigator)) {
-      deviceStatus.value = "浏览器不支持 WebHID"
-      console.error("浏览器不支持 WebHID")
-      return
-    }
-
-    deviceStatus.value = "正在请求设备..."
-    const devices = await navigator.hid.requestDevice({
-      filters: [{ usagePage: 65376, usage: 97 }]
-    })
-
-    if (devices.length === 0) {
-      deviceStatus.value = "未选择任何设备"
-      return
-    }
-
-    const hidDevice = devices[0]
-    deviceStatus.value = `正在连接设备: ${hidDevice.productName}...`
-    if(!hidDevice.opened){
-      await hidDevice.open()
-    }
-    
-    device.value = hidDevice
-    deviceStatus.value = `已连接设备: ${hidDevice.productName}`
-    console.log("设备已连接：", hidDevice.productName)
-
-    hidDevice.addEventListener("inputreport", event => {
-      const data = new Uint8Array(event.data.buffer)
-      logReceivedData(data)
-    })
-
-  } catch (error) {
-    console.error("HID设备连接失败：", error)
-    deviceStatus.value = `连接失败: ${error.message}`
-  }
-}
-
-const sendHIDData = async () => {
-  if (!device.value) {
-    deviceStatus.value = "请先连接设备"
-    return
-  }
-
-  if (!inputData.value.trim()) {
-    ElMessage.warning("请输入要发送的数据")
-    return
-  }
-
-  try {
-    const hexString = inputData.value.trim()
+const send = async()=>{
+    const hexString = inputData1.value.trim()
     const hexArray = hexString.split(/\s+/)
     const uint8Array = new Uint8Array(32)
 
@@ -279,23 +217,22 @@ const sendHIDData = async () => {
         uint8Array[i] = 0
       }
     }
-
     await device.value.sendReport(0x0, uint8Array)
     ElMessage.success("数据发送成功")
     console.log("发送的数据：", uint8Array)
-  } catch (error) {
-    console.error("数据发送失败：", error)
-    deviceStatus.value = `数据发送失败: ${error.message}`
-    ElMessage.error("数据发送失败")
-  }
+    device.value.addEventListener('inputreport', event => {
+      const { data } = event
+      logReceivedData(data)
+    })
 }
 
+
+const disconnectDevice = async () => {
+  useUserstore.reset();
+  isConnected.value = false;
+  ElMessage.info('设备已断开')
+}
 const fetchConfig = async () => {
-  if (!device.value) {
-    ElMessage.warning("请先连接设备")
-    return
-  }
-  isFetchingConfig.value = true
   configData.value = null
   deviceStatus.value = "正在获取配置..."
   try {
@@ -335,9 +272,8 @@ const fetchConfig = async () => {
         }
         const payloadArray = Array.from(payload);
         const result = await JosnGet(payloadArray);
-        keyboard.keyboardplay = result.data
-        console.log(result.data);
-        console.log(payload);
+        useUserstore.keyboard = result.data
+        deviceStatus.value = "连接成功"
       } catch (e) {
         configData.value = { error: "解析JSON失败", raw: Array.from(payload) }
         ElMessage.warning("配置获取成功但解析失败")
@@ -347,8 +283,6 @@ const fetchConfig = async () => {
     console.error("获取配置失败:", error)
     ElMessage.error(`获取配置失败: ${error.message}`)
     deviceStatus.value = `获取配置失败: ${error.message}`
-  } finally {
-    isFetchingConfig.value = false
   }
 }
 
@@ -378,8 +312,6 @@ const logReceivedData = (data) => {
 
 // 保存设置
 const saveSettings = () => {
-  
-  
   keyboard.saveSettings()
   ElMessage.success('设置已保存')
 }
@@ -431,6 +363,14 @@ const handleRgbToggle = (val) => {
 
 const formatDelay = (val) => {
   return `${val}ms`
+}
+
+function sleep1Seconds() {
+  return new Promise(resolve => {
+    setTimeout(() => {
+      resolve();
+    }, 100);
+  });
 }
 </script>
 

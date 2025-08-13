@@ -1,7 +1,5 @@
 <template>
   <div class="keyboard-tester" tabindex="0">
-    <p>点击键盘按键进行测试</p>
-    
     <div class="keyboard-container">
       <div v-for="(row, rowIndex) in keyboardLayout" :key="rowIndex" class="keyboard-row">
         <div 
@@ -23,31 +21,16 @@
     </div>
     
     <div class="status">
-      <div class="status-item">
-        <span>按键状态</span>
-        <span class="value">{{ pressedKeys.size }}</span>
-      </div>
-      <div class="status-item">
-        <span>按键次数</span>
-        <span class="value">{{ keyPressCount }}</span>
-      </div>
-      <button class="reset-btn" @click="resetCounters">重置</button>
-      <div class="status-item apm">
-        <span>APM</span>
-        <span class="value">{{ apm }}</span>
-      </div>
+      
     </div>
   </div>
 </template>
 
 <script setup>
-import { ref, onMounted, computed } from 'vue';
-import { useKeyboardStore } from '@/stores/keyboardStore'
-const keyboard = useKeyboardStore()
+import { ref,watch, onMounted, computed } from 'vue';
+import useUserStore from '@/stores/useUserStore'
 
-// 键盘布局数据
-const keyboardData = keyboard.keyboardplay;
-
+const useUserstore = useUserStore();
 const baseKeyWidth = 44;
 const baseKeyHeight = 44;
 const pressedKeys = ref(new Set());
@@ -66,14 +49,17 @@ const maxRowWidth = computed(() => {
   return max + 15;
 });
 
+watch(() => useUserstore.keyboard, (newVal) => {
+    generateKeyboardLayout();
+})
+
+
 // 生成键盘布局
 const generateKeyboardLayout = () => {
   const layout = [];
-  
-  keyboardData.layouts?.keymap.forEach((row, rowIndex) => {
+  useUserstore.keyboard.layouts?.keymap.forEach((row, rowIndex) => {
     const newRow = [];
     let currentWidth = baseKeyWidth; // 默认键宽度
-    
     row.forEach(item => {
       if (typeof item === 'string') {
         // 普通键位
@@ -203,6 +189,7 @@ onMounted(() => {
 }
 
 .status {
+  height: 260px;
   display: flex;
   align-items: center;
   justify-content: center;

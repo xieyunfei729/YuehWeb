@@ -1,6 +1,6 @@
 
 import { defineStore } from 'pinia'
-import { ref ,computed,onMounted } from 'vue'
+import { ref ,computed } from 'vue'
 import { ElMessage } from 'element-plus'
 import { JosnGet } from "@/api/josnget";
 
@@ -69,7 +69,6 @@ export const useKeyboardStore = defineStore('keyboard', () => {
       } else if (data instanceof ArrayBuffer) {
         buffer = data;
       } else {
-        // 转换普通数组为 Uint8Array
         const uint8Array = new Uint8Array(data);
         buffer = uint8Array.buffer;
       }

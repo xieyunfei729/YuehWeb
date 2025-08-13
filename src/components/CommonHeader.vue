@@ -39,6 +39,9 @@ import { ref, onMounted, computed } from 'vue'
 import { useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus'
 import { useKeyboardStore } from '@/stores/keyboardStore'
+import useUserStore from '@/stores/useUserStore'
+
+const useUserstore = useUserStore();
 
 const keyboard = useKeyboardStore()
 const router = useRouter();
@@ -46,7 +49,7 @@ const isChecking = ref(false)
 
 // 修改连接状态计算
 const connectionStatus = computed(() => {
-  return keyboard.connected ? 'connected' : 'disconnected'
+  return !useUserstore.isConnecting ? 'connected' : 'disconnected'
 })
 
 const navigate = (value)=>{
@@ -55,15 +58,9 @@ const navigate = (value)=>{
 
 // 计算属性和工具提示（改为基于store计算）
 const statusText = computed(() => {
-  return keyboard.connected ? '已连接' : '未连接'
+  return !useUserstore.isConnecting ? useUserstore.keyboard.name : '未连接'
 })
 
-const tooltipContent = computed(() => {
-  if (keyboard.connected) {
-    return `已连接: ${keyboard.currentDevice?.manufacturerName || '未知设备'}`
-  }
-  return '点击连接键盘'
-})
 
 // 处理连接状态点击
 const handleConnectionClick = async () => {
@@ -108,7 +105,7 @@ const handleConnectionClick = async () => {
 }
 
 .state{
-    align-items: center;
+    margin-top: 12px;
     justify-content: center;
     width: 100px;
     span{
