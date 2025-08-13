@@ -19,7 +19,7 @@
                 <el-button 
                     size="small" 
                     :type="connectionStatus === 'connected' ? 'success' : connectionStatus === 'disconnected' ? 'danger' : 'warning'"
-                    @click="handleConnectionClick"
+                    @click="navigate('seting')"
                     :loading="isChecking"
                 >
                     <span v-if="!isChecking">
@@ -67,34 +67,10 @@ const tooltipContent = computed(() => {
 
 // 处理连接状态点击
 const handleConnectionClick = async () => {
-  if (isChecking.value) return
-  
-  try {
-    isChecking.value = true;
-    
-    if (keyboard.connected) {
-      ElMessage.success(`已连接: ${keyboard.currentDevice?.manufacturerName || '外部键盘'}`)
-    } else {
-      // 修改点2：直接调用 keyboard.connectDevice()
-      await keyboard.connectDevice();
-      if (keyboard.connected) {
-        ElMessage.success('设备连接成功');
-      } else {
-        ElMessage.warning('连接失败，请检查设备');
-      }
-    }
-  } catch (error) {
-    console.error('连接失败:', error);
-    ElMessage.error('连接失败: ' + error.message);
-  } finally {
-    isChecking.value = false;
-  }
+  // if (isChecking.value) return
+  // router.push('/'+value)
 }
 
-// 初始检测
-onMounted(() => {
-  keyboard.loadSettings()
-})
 </script>
 
 <style lang="less" scoped>

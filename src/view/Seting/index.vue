@@ -17,39 +17,18 @@
         </template>
 
         <div class="setting-item">
-          <el-switch
-            v-model="soundEnabled"
-            active-text="启用按键音"
-            inactive-text="禁用按键音"
-            @change="handleSoundToggle"
-          />
+          <el-switch v-model="soundEnabled" active-text="启用按键音" inactive-text="禁用按键音" @change="handleSoundToggle" />
         </div>
 
         <div class="setting-item" v-if="soundEnabled">
           <span class="label">音量大小：</span>
-          <el-slider
-            v-model="volume"
-            :min="0"
-            :max="100"
-            :step="10"
-            show-stops
-            @change="handleVolumeChange"
-          />
+          <el-slider v-model="volume" :min="0" :max="100" :step="10" show-stops @change="handleVolumeChange" />
         </div>
 
         <div class="setting-item" v-if="soundEnabled">
           <span class="label">音效类型：</span>
-          <el-select 
-            v-model="soundType" 
-            placeholder="选择音效"
-            @change="handleSoundTypeChange"
-          >
-            <el-option
-              v-for="item in soundOptions"
-              :key="item.value"
-              :label="item.label"
-              :value="item.value"
-            />
+          <el-select v-model="soundType" placeholder="选择音效" @change="handleSoundTypeChange">
+            <el-option v-for="item in soundOptions" :key="item.value" :label="item.label" :value="item.value" />
           </el-select>
         </div>
       </el-card>
@@ -75,20 +54,13 @@
         </div>
 
         <div class="setting-item">
-          <el-button 
-            type="success" 
-            @click="connectDevice"
-            :disabled="isConnected || isConnecting"
-            :loading="isConnecting"
-          >
-            <i class="el-icon-link"></i> 
+
+          <el-button type="success" @click="connectDevice" :disabled="isConnected || isConnecting"
+            :loading="isConnecting">
+            <i class="el-icon-link"></i>
             {{ isConnecting ? '连接中...' : '连接设备' }}
           </el-button>
-          <el-button 
-            type="danger" 
-            @click="disconnectDevice"
-            :disabled="!isConnected || isConnecting"
-          >
+          <el-button type="danger" @click="disconnectDevice" :disabled="!isConnected || isConnecting">
             <i class="el-icon-close"></i> 断开连接
           </el-button>
         </div>
@@ -97,16 +69,12 @@
           <el-checkbox v-model="autoConnect" @change="handleAutoConnectChange">
             启动时自动连接
           </el-checkbox>
-          <el-alert 
-            v-if="autoConnect && !isConnected"
-            title="需要手动连接一次设备才能启用自动连接"
-            type="info"
-            :closable="false"
-            show-icon
-            style="margin-top: 10px;"
-          />
+          <el-alert v-if="autoConnect && !isConnected" title="需要手动连接一次设备才能启用自动连接" type="info" :closable="false"
+            show-icon style="margin-top: 10px;" />
         </div>
+
       </el-card>
+
 
       <!-- 其他设置卡片 -->
       <el-card class="setting-card">
@@ -119,15 +87,8 @@
 
         <div class="setting-item">
           <span class="label">按键响应延迟：</span>
-          <el-slider
-            v-model="responseDelay"
-            :min="0"
-            :max="500"
-            :step="10"
-            show-input
-            :formatter="formatDelay"
-            @change="handleDelayChange"
-          />
+          <el-slider v-model="responseDelay" :min="0" :max="500" :step="10" show-input :formatter="formatDelay"
+            @change="handleDelayChange" />
         </div>
 
         <div class="setting-item">
@@ -160,10 +121,20 @@
 import { ref, onMounted, computed } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useKeyboardStore } from '@/stores/keyboardStore'
-import { KeyboardCommands ,CommandGenerator } from '@/utils/keyboardCommands.js'
+import { JosnGet } from "@/api/josnget";
+
 
 const keyboard = useKeyboardStore()
 const isConnecting = ref(false)
+
+// 设备状态相关
+const deviceStatus = ref('')
+const device = ref(null)
+const inputData = ref('fe 02')
+const receivedData = ref('')
+const configData = ref(null)
+const isFetchingConfig = ref(false)
+const MSG_LEN = 32
 
 // 使用store中的数据
 const soundEnabled = computed({
@@ -180,7 +151,6 @@ const soundType = computed({
   get: () => keyboard.soundType,
   set: (val) => keyboard.soundType = val
 })
-
 
 const autoConnect = computed({
   get: () => keyboard.autoConnect,
@@ -203,13 +173,8 @@ const rgbEffects = computed({
 })
 
 // 计算属性
-// const deviceList = computed(() => keyboard.devices)
 const isConnected = computed(() => keyboard.connected)
 const isRefreshing = computed(() => keyboard.isRefreshing)
-const deviceJson = computed(() => keyboard.deviceJson)
-const jsonLoading = computed(() => keyboard.jsonLoading)
-const jsonError = computed(() => keyboard.jsonError)
-const isSaving = ref(false);
 
 const deviceInfo = computed(() => {
   if (keyboard.currentDevice) {
@@ -225,62 +190,198 @@ const soundOptions = [
   { value: 'custom', label: '自定义音效' }
 ]
 
-// 初始化加载设置
-onMounted(() => {
-  keyboard.loadSettings()
-})
-
-
+// 设备连接函数
 const connectDevice = async () => {
-  isConnecting.value = true
   try {
-      await keyboard.connectDevice()
-      if (keyboard.connected) {
-      ElMessage.success('设备连接成功')
+    isConnecting.value = false;
+    await connectHIDDevice();
+    await sendHIDData();
+    await fetchConfig();
+if (keyboard.keyboardplay) {
+      ElMessage.success('设备连接成功');
+    } else {
+      throw new Error("键盘配置数据获取失败");
     }
   } catch (error) {
-    ElMessage.error(`连接失败: ${error.message}`)
+    console.error("键盘连接失败：", error);
+    ElMessage.error(`连接失败: ${error.message || "未知错误"}`);
   } finally {
-    isConnecting.value = false
+    isConnecting.value = true;
   }
-}
+};
+
 
 const disconnectDevice = async () => {
   await keyboard.disconnectDevice()
   ElMessage.info('设备已断开')
 }
 
-// 保存设置
-// 保存设置
-const saveSettings = async() => {
-  isSaving.value = true; // 添加加载状态
-  
+// HID 设备相关函数
+const connectHIDDevice = async () => {
   try {
-    // 确保设备已连接
-    if (!keyboard.connected) {
-      ElMessage.warning('设备未连接，无法获取设置');
-      return;
+    if (!("hid" in navigator)) {
+      deviceStatus.value = "浏览器不支持 WebHID"
+      console.error("浏览器不支持 WebHID")
+      return
+    }
+
+    deviceStatus.value = "正在请求设备..."
+    const devices = await navigator.hid.requestDevice({
+      filters: [{ usagePage: 65376, usage: 97 }]
+    })
+
+    if (devices.length === 0) {
+      deviceStatus.value = "未选择任何设备"
+      return
+    }
+
+    const hidDevice = devices[0]
+    deviceStatus.value = `正在连接设备: ${hidDevice.productName}...`
+    if(!hidDevice.opened){
+      await hidDevice.open()
     }
     
-    // 1. 获取设备JSON
-    console.log('正在获取设备配置...');
-    const jsonData = await keyboard.fetchDeviceJson();
-    console.log('获取到的设备JSON:', jsonData);
-    
-    // 2. 保存设置到本地存储
-    keyboard.saveSettings();
-    
-    // 3. 发送其他设置命令
-    await keyboard.sendReport(0, CommandGenerator.rgbSpeed(127));
-    await keyboard.sendReport(0, CommandGenerator.rgbZoneColor(1, '#FF0000'));
-    
-    ElMessage.success('设置已保存');
+    device.value = hidDevice
+    deviceStatus.value = `已连接设备: ${hidDevice.productName}`
+    console.log("设备已连接：", hidDevice.productName)
+
+    hidDevice.addEventListener("inputreport", event => {
+      const data = new Uint8Array(event.data.buffer)
+      logReceivedData(data)
+    })
+
   } catch (error) {
-    console.error('保存设置失败:', error);
-    ElMessage.error(`保存失败: ${error.message}`);
-  } finally {
-    isSaving.value = false;
+    console.error("HID设备连接失败：", error)
+    deviceStatus.value = `连接失败: ${error.message}`
   }
+}
+
+const sendHIDData = async () => {
+  if (!device.value) {
+    deviceStatus.value = "请先连接设备"
+    return
+  }
+
+  if (!inputData.value.trim()) {
+    ElMessage.warning("请输入要发送的数据")
+    return
+  }
+
+  try {
+    const hexString = inputData.value.trim()
+    const hexArray = hexString.split(/\s+/)
+    const uint8Array = new Uint8Array(32)
+
+    for (let i = 0; i < 32; i++) {
+      if (i < hexArray.length) {
+        uint8Array[i] = parseInt(hexArray[i], 16)
+      } else {
+        uint8Array[i] = 0
+      }
+    }
+
+    await device.value.sendReport(0x0, uint8Array)
+    ElMessage.success("数据发送成功")
+    console.log("发送的数据：", uint8Array)
+  } catch (error) {
+    console.error("数据发送失败：", error)
+    deviceStatus.value = `数据发送失败: ${error.message}`
+    ElMessage.error("数据发送失败")
+  }
+}
+
+const fetchConfig = async () => {
+  if (!device.value) {
+    ElMessage.warning("请先连接设备")
+    return
+  }
+  isFetchingConfig.value = true
+  configData.value = null
+  deviceStatus.value = "正在获取配置..."
+  try {
+    const sizeCmd = new Uint8Array([0xFE, 0x01])
+    await device.value.sendReport(0x0, sizeCmd)
+    const sizeData = await waitForDeviceResponse(1000)
+    if (!sizeData || sizeData.length < 4) {
+      throw new Error("获取大小失败：无效的响应")
+    }
+    const sz = new DataView(sizeData.buffer).getUint32(0, true)
+    let payload = new Uint8Array(0)
+    let block = 0
+    let remaining = sz
+    while (remaining > 0) {
+      const blockCmd = new Uint8Array([0xFE, 0x02, block & 0xFF])
+      await device.value.sendReport(0x0, blockCmd)
+      const packet = await waitForDeviceResponse(1000)
+      if (!packet) {
+        throw new Error(`获取数据块 ${block} 失败：超时`)
+      }
+      const chunk = packet.slice(0, Math.min(remaining, MSG_LEN))
+      payload = new Uint8Array([...payload, ...chunk])
+      remaining -= chunk.length
+      block++
+      deviceStatus.value = `接收中... (${sz - remaining}/${sz} 字节)`
+    }
+    if (payload.length > 0) {
+      try {
+        const properties = new Uint8Array(5);
+        properties.set(payload.subarray(0, 5));
+        const lc = (properties[0] >> 4) & 0x0F;
+        const lp = (properties[0] >> 2) & 0x03;
+        const pb = properties[0] & 0x03;
+        if (lc > 8 || lp > 4 || pb > 4) {
+          console.warn("检测到非标准属性，尝试使用默认值修正");
+          properties[0] = 0x03;
+        }
+        const payloadArray = Array.from(payload);
+        const result = await JosnGet(payloadArray);
+        keyboard.keyboardplay = result.data
+        console.log(result.data);
+        console.log(payload);
+      } catch (e) {
+        configData.value = { error: "解析JSON失败", raw: Array.from(payload) }
+        ElMessage.warning("配置获取成功但解析失败")
+      }
+    }
+  } catch (error) {
+    console.error("获取配置失败:", error)
+    ElMessage.error(`获取配置失败: ${error.message}`)
+    deviceStatus.value = `获取配置失败: ${error.message}`
+  } finally {
+    isFetchingConfig.value = false
+  }
+}
+
+const waitForDeviceResponse = (timeout) => {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      reject(new Error("设备响应超时"))
+    }, timeout)
+
+    const handler = (event) => {
+      clearTimeout(timer)
+      device.value.removeEventListener("inputreport", handler)
+      resolve(new Uint8Array(event.data.buffer))
+    }
+
+    device.value.addEventListener("inputreport", handler)
+  })
+}
+
+const logReceivedData = (data) => {
+  const hexString = Array.from(data)
+    .map(byte => byte.toString(16).padStart(2, '0'))
+    .join(' ')
+  const newLog = `${new Date().toLocaleTimeString()}: ${hexString}\n${receivedData.value}`
+  receivedData.value = newLog.slice(0, 500)
+}
+
+// 保存设置
+const saveSettings = () => {
+  
+  
+  keyboard.saveSettings()
+  ElMessage.success('设置已保存')
 }
 
 // 重置设置
@@ -421,17 +522,18 @@ const formatDelay = (val) => {
   .settings-main {
     grid-template-columns: 1fr;
   }
-  
+
   .setting-item {
     flex-direction: column;
     align-items: flex-start;
   }
-  
-  .setting-item .label { 
+
+  .setting-item .label {
     margin-bottom: 8px;
   }
-  
-  .el-select, .el-slider {
+
+  .el-select,
+  .el-slider {
     width: 100%;
     margin-right: 0;
     margin-bottom: 10px;

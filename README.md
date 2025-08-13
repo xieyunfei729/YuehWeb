@@ -1,29 +1,16 @@
-# XXCJXT
 
-This template should help get you started developing with Vue 3 in Vite.
+# 添加所有文件
+git add .
 
-## Recommended IDE Setup
+# 创建初始提交
+git commit -m "初始提交: 键盘主项目"
 
-[VSCode](https://code.visualstudio.com/) + [Volar](https://marketplace.visualstudio.com/items?itemName=Vue.volar) (and disable Vetur).
+# 添加远程仓库
+git remote add origin https://github.com/papaya423/YuehWeb.git
 
-## Customize configuration
-
-See [Vite Configuration Reference](https://vite.dev/config/).
-
-## Project Setup
-
-```sh
-npm install
-```
-
-### Compile and Hot-Reload for Development
-
-```sh
-npm run dev
-```
-
-### Compile and Minify for Production
-
-```sh
-npm run build
-```
+# 验证远程
+git remote -v
+# 应该显示：
+# origin  https://github.com/papaya423/YuehWeb.git (fetch)
+# origin  https://github.com/papaya423/YuehWeb.git (push)
+git push -u origin main --force

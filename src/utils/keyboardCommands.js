@@ -3,7 +3,6 @@
 // 核心命令定义
 const commandDefinitions = {
   INIT: '0100000000000000000000000000000000000000000000000000000000000000',
-  TEXT: 'fe01000000000000000000000000000000000000000000000000000000000000',
   // Vial协议命令
   VIAL_PREFIX: 'fe',
   VIAL_GET_KEYBOARD_ID: '00',
@@ -58,11 +57,13 @@ const CommandGenerator = {
 
 // 静态命令访问器
 const KeyboardCommands = {
+  INIT: CommandGenerator.hexToBytes(commandDefinitions.INIT),
+  
+  // Vial协议命令
   VIAL_GET_KEYBOARD_ID: CommandGenerator.vialCommand(commandDefinitions.VIAL_GET_KEYBOARD_ID),
   VIAL_GET_SIZE: CommandGenerator.vialCommand(commandDefinitions.VIAL_GET_SIZE),
   VIAL_GET_DEFINITION: (blockIndex) => 
     CommandGenerator.vialCommand(commandDefinitions.VIAL_GET_DEFINITION, blockIndex),
-  TEXT: CommandGenerator.hexToBytes(commandDefinitions.TEXT)
 };
 
 export { KeyboardCommands, CommandGenerator };

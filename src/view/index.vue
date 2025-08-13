@@ -5,10 +5,11 @@
             <el-main class="main"><router-view></router-view></el-main>
         </el-container>
     </div>
-</template>
 
+</template>
 <script setup>
 import CommonHeader from '@/components/CommonHeader.vue';
+
 </script>
 
 <style scoped lang="less">

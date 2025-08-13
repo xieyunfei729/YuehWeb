@@ -1,30 +1,34 @@
+
 import { defineStore } from 'pinia'
 import { ref ,computed,onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
-import { KeyboardCommands ,CommandGenerator } from '@/utils/keyboardCommands.js'
-// import LZMA from 'lzma-purejs';
+import { JosnGet } from "@/api/josnget";
 
 export const useKeyboardStore = defineStore('keyboard', () => {
   // 设备连接状态
   const connected = ref(false)
-  const isRefreshing = ref(false)
   const currentDevice = ref(null)
-   const receivedReports = ref([])
-  const deviceJson = ref(null)
   const jsonLoading = ref(false)
   const jsonError = ref(null)
   const receivedJson = ref(null)
-  const pendingJsonRequest = ref(null)
   // 声音设置
   const soundEnabled = ref(true)
   const volume = ref(70)
   const soundType = ref('mechanical')
+  const keyboardplay = ref('');
   
   // 其他设置
   const responseDelay = ref(50)
   const enableMacro = ref(true)
   const rgbEffects = ref(false)
   const autoConnect = ref(true)
+
+  // 设备状态相关
+  const deviceStatus = ref('')
+  const device = ref(null)
+  const inputData = ref('fe 02')
+  const receivedData = ref('')
+  const isConnecting = ref(false);
 
   const lightingSettings = ref({
     mode: 'static',
@@ -50,241 +54,34 @@ export const useKeyboardStore = defineStore('keyboard', () => {
     return macros.value.find(m => m.id === activeMacroId.value)
   })
 
-// 设备连接事件处理
-const setupHIDListeners = () => {
-  navigator.hid.addEventListener('disconnect', ({ device }) => {
-    if (device === currentDevice.value) {
-      disconnectDevice();
-      ElMessage.warning('设备已断开连接');
-    }
-  })
-}
 
-const fetchDeviceJson = async () => {
-  if (!connected.value || !currentDevice.value) {
-    throw new Error('设备未连接');
-  }
-  
-  jsonLoading.value = true;
-  jsonError.value = null;
-  
-  try {
-    // 1. 获取键盘ID
-    console.log("发送 GET_KEYBOARD_ID 命令");
-    await sendReport(0, KeyboardCommands.VIAL_GET_KEYBOARD_ID);
-    
-    // 等待键盘ID响应
-    const idResponse = await waitForReport(0, (data) => {
-      return data[0] === 0xFE && data[1] === 0x00;
-    }, 5000);
-    
-    // 解析键盘ID和协议版本
-    const protocol = new DataView(idResponse.buffer).getUint8(2);
-    const keyboardId = new DataView(idResponse.buffer).getBigUint64(3, true);
-    console.log(`键盘协议版本: ${protocol}, 键盘ID: ${keyboardId.toString(16)}`);
-    
-    // 2. 获取JSON大小
-    console.log("发送 GET_SIZE 命令");
-    await sendReport(0, KeyboardCommands.VIAL_GET_SIZE);
-    
-    // 等待大小响应
-    const sizeResponse = await waitForReport(0, (data) => {
-      return data[0] === 0x4C; // 根据您的日志，设备使用0x4C表示大小响应
-    }, 5000);
-    
-    // 解析JSON数据大小（小端格式）
-    const size = new DataView(sizeResponse.buffer).getUint32(0, true);
-    console.log('JSON 数据大小:', size, '字节');
-    
-    // 3. 分块获取数据
-    let payload = new Uint8Array();
-    let block = 0;
-    let remaining = size;
-    const MSG_LEN = 32; // 每个消息块长度
-    
-    while (remaining > 0) {
-      // 发送 GET_DEFINITION 命令
-      const getDefinitionCmd = CommandGenerator.vialCommand(
-        commandDefinitions.VIAL_GET_DEFINITION, 
-        block
-      );
-      
-      console.log(`发送 GET_DEFINITION 命令 (块 ${block})`);
-      await sendReport(0, getDefinitionCmd);
-      
-      // 等待块响应
-      const blockResponse = await waitForReport(0, (data) => {
-        return data[0] === 0xFE && data[1] === 0x02;
-      }, 5000);
-      
-      // 计算本次获取的数据长度
-      const chunkSize = Math.min(remaining, MSG_LEN);
-      
-      // 提取有效数据（跳过命令前缀和块索引）
-      const chunkData = blockResponse.subarray(6, 6 + chunkSize);
-      payload = new Uint8Array([...payload, ...chunkData]);
-      
-      console.log(`收到块 ${block} (${chunkData.length} 字节) 总大小: ${payload.length}/${size}`);
-      
-      block++;
-      remaining -= chunkSize;
-    }
-    
-    // 4. 尝试解析JSON
-    try {
-      // 如果有压缩，先解压缩（此处假设为LZMA）
-      // const decompressed = lzma.decompress(payload);
-      // const jsonString = new TextDecoder().decode(decompressed);
-      
-      // 根据您的日志，数据可能没有压缩
-      const jsonString = new TextDecoder().decode(payload);
-      console.log("原始 JSON 字符串:", jsonString);
-      
-      const parsedJson = JSON.parse(jsonString);
-      
-      deviceJson.value = parsedJson;
-      console.log('成功解析键盘定义 JSON:', parsedJson);
-      return parsedJson;
-    } catch (e) {
-      throw new Error('JSON 解析失败: ' + e.message);
-    }
-  } catch (error) {
-    jsonError.value = error;
-    throw error;
-  } finally {
-    jsonLoading.value = false;
-  }
-};
-
-const waitForReport = (reportId, matcher, timeout = 5000) => {
-  return new Promise((resolve, reject) => {
-    let resolved = false;
-    const timer = setTimeout(() => {
-      if (!resolved) {
-        resolved = true;
-        reject(new Error(`等待报告超时 (报告ID: ${reportId})`));
-      }
-    }, timeout);
-    
-    const handler = (event) => {
-      if (resolved) return;
-      if (event.reportId !== reportId) return;
-      
-      const data = new Uint8Array(event.data.buffer);
-      const hexString = Array.from(data).map(b => b.toString(16).padStart(2, '0')).join(' ');
-      console.log(`收到报告 (ID: ${reportId}): ${hexString}`);
-      
-      if (matcher(data)) {
-        resolved = true;
-        clearTimeout(timer);
-        currentDevice.value.removeEventListener('inputreport', handler);
-        resolve(data);
-      }
-    };
-    
-    currentDevice.value.addEventListener('inputreport', handler);
-  });
-};
-
-
-  const handleJsonResponse = (data) => {
-  try {
-    // 尝试解析JSON - 根据实际协议调整
-    const jsonString = new TextDecoder().decode(data)
-    const jsonData = JSON.parse(jsonString)
-    receivedJson.value = jsonData
-    console.log('成功解析JSON:', jsonData)
-    return jsonData
-  } catch (e) {
-    throw new Error('JSON解析失败')
-  }
-}
-
-  // 设备操作方法
-const connectDevice = async () => {
-  try {
-    const devices = await navigator.hid.requestDevice({
-      filters: [{ usagePage: 65376, usage: 97 }]
-    });
-    
-    if (!devices || devices.length === 0) {
-      throw new Error('未选择设备');
-    }
-    const device = devices[0];
-    await device.open();
-
-    device.addEventListener('inputreport', handleInputReport);
-    currentDevice.value = device;
-    connected.value = true;
-    receivedReports.value = [];
-    await device.sendReport(0, KeyboardCommands.INIT);
-    console.log('发送了INIT命令，准备接收JSON');
-
-    return device;
-  } catch (error) {
-    console.error("连接失败:", error);
-    ElMessage.error(`连接失败: ${error.message}`);
-    connected.value = false;
-    return null;
-  }
-}
   
     // 发送报告（通用方法）
-const sendReport = async (reportId, data) => {
-  if (!connected.value || !currentDevice.value) {
-    throw new Error('设备未连接');
-  }
-  try {
-    // 确保数据是 ArrayBuffer 类型
-    let buffer;
-    if (data instanceof Uint8Array) {
-      buffer = data.buffer;
-    } else if (data instanceof ArrayBuffer) {
-      buffer = data;
-    } else {
-      throw new Error('无效的数据类型，必须是 Uint8Array 或 ArrayBuffer');
+  const sendReport = async (reportId, data) => {
+    if (!connected.value || !currentDevice.value) {
+      throw new Error('设备未连接');
     }
-    
-    console.log(`发送报告 ID: ${reportId}, 数据: ${Array.from(new Uint8Array(buffer)).map(b => b.toString(16).padStart(2, '0')).join(' ')}`);
-    
-    await currentDevice.value.sendReport(reportId, buffer);
-    return true;
-  } catch (error) {
-    console.error(`发送报告 ${reportId} 失败:`, error);
-    ElMessage.error(`命令发送失败: ${error.message}`);
-    return false;
-  }
-};
-
-  //处理输入报告
-const handleInputReport = (event) => {
-  const { reportId, data } = event;
-  const reportData = new Uint8Array(data.buffer);
-  
-  // 记录所有接收到的报告
-  receivedReports.value.push({
-    timestamp: new Date(),
-    reportId,
-    data: reportData
-  });
-  
-  console.log(`收到报告 ID: ${reportId}`, reportData);
-  
-  // 特殊处理：如果设置了 pendingJsonRequest，尝试解析 JSON
-  if (pendingJsonRequest.value && reportId === 0) {
     try {
-      const jsonString = new TextDecoder().decode(reportData.subarray(1));
-      const jsonData = JSON.parse(jsonString);
-      
-      deviceJson.value = jsonData;
-      pendingJsonRequest.value.resolve(jsonData);
-      pendingJsonRequest.value = null;
+      // 确保数据是 ArrayBuffer
+      let buffer;
+      if (data instanceof Uint8Array) {
+        buffer = data.buffer;
+      } else if (data instanceof ArrayBuffer) {
+        buffer = data;
+      } else {
+        // 转换普通数组为 Uint8Array
+        const uint8Array = new Uint8Array(data);
+        buffer = uint8Array.buffer;
+      }
+      console.log(`发送报告 ID: ${reportId}, 数据: ${Array.from(new Uint8Array(buffer)).map(b => b.toString(16).padStart(2, '0')).join(' ')}`);
+      await currentDevice.value.sendReport(reportId, buffer);
+      return true;
     } catch (error) {
-      pendingJsonRequest.value.reject(error);
-      pendingJsonRequest.value = null;
+      console.error(`发送报告 ${reportId} 失败:`, error);
+      ElMessage.error(`命令发送失败: ${error.message}`);
+      return false;
     }
-  }
-};
+  };
 
   
 
@@ -301,47 +98,7 @@ const handleInputReport = (event) => {
     currentDevice.value = null;
   }
 
-  // 设置管理方法
-  const loadSettings = () => {
-    const saved = localStorage.getItem('keyboardSettings')
-    if (saved) {
-      try {
-        const settings = JSON.parse(saved)
-        // 加载常规设置
-        soundEnabled.value = settings.soundEnabled ?? true
-        volume.value = settings.volume ?? 70
-        soundType.value = settings.soundType ?? 'mechanical'
-        responseDelay.value = settings.responseDelay ?? 50
-        enableMacro.value = settings.enableMacro ?? true
-        rgbEffects.value = settings.rgbEffects ?? false
-        autoConnect.value = settings.autoConnect ?? true
-        
-        // 加载设备状态
-        if ( settings.autoConnect) {
-          autoConnect.value = true;
-        }
-      } catch (e) {
-        console.error('加载设置失败', e)
-      }
-    }
-    // 加载宏设置
-    loadMacros()
-  }
-  
-const saveSettings = async () => {
-  try {
-    // 尝试获取设备 JSON
-    console.log("尝试获取设备 JSON...")
-    const jsonData = await keyboard.fetchDeviceJson()
-    
-    // 保存设置
-    keyboard.saveSettings()
-    ElMessage.success('设置已保存')
-  } catch (error) {
-    console.error('保存设置失败:', error)
-    ElMessage.error(`保存失败: ${error.message}`)
-  }
-}
+
   
   const resetSettings = () => {
     soundEnabled.value = true
@@ -475,16 +232,119 @@ const saveSettings = async () => {
     localStorage.setItem('keyboardMacros', JSON.stringify(macros.value))
   }
 
-   onMounted(() => {
-    if (navigator.hid) {
-      setupHIDListeners();
+
+
+const sendHIDData = async () => {
+  if (!device.value) {
+    deviceStatus.value = "请先连接设备"
+    return
+  }
+  try {
+    const hexString = inputData.value.trim()
+    const hexArray = hexString.split(/\s+/)
+    const uint8Array = new Uint8Array(32)
+
+    for (let i = 0; i < 32; i++) {
+      if (i < hexArray.length) {
+        uint8Array[i] = parseInt(hexArray[i], 16)
+      } else {
+        uint8Array[i] = 0
+      }
     }
-  });
+    await device.value.sendReport(0x0, uint8Array)
+  } catch (error) {
+    connected.value = false;
+    deviceStatus.value = `数据发送失败: ${error.message}`
+  }
+}
+
+const fetchConfig = async () => {
+  deviceStatus.value = "正在获取配置..."
+  try {
+    const sizeCmd = new Uint8Array([0xFE, 0x01])
+    await device.value.sendReport(0x0, sizeCmd)
+    const sizeData = await waitForDeviceResponse(1000)
+    if (!sizeData || sizeData.length < 4) {
+      throw new Error("获取大小失败：无效的响应")
+    }
+    const sz = new DataView(sizeData.buffer).getUint32(0, true)
+    let payload = new Uint8Array(0)
+    let block = 0
+    let remaining = sz
+    while (remaining > 0) {
+      const blockCmd = new Uint8Array([0xFE, 0x02, block & 0xFF])
+      await device.value.sendReport(0x0, blockCmd)
+      const packet = await waitForDeviceResponse(1000)
+      if (!packet) {
+        throw new Error(`获取数据块 ${block} 失败：超时`)
+      }
+      const chunk = packet.slice(0, Math.min(remaining, 32))
+      payload = new Uint8Array([...payload, ...chunk])
+      remaining -= chunk.length
+      block++
+      deviceStatus.value = `接收中... (${sz - remaining}/${sz} 字节)`
+    }
+    if (payload.length > 0) {
+      try {
+        const properties = new Uint8Array(5);
+        properties.set(payload.subarray(0, 5));
+        const lc = (properties[0] >> 4) & 0x0F;
+        const lp = (properties[0] >> 2) & 0x03;
+        const pb = properties[0] & 0x03;
+        if (lc > 8 || lp > 4 || pb > 4) {
+          console.warn("检测到非标准属性，尝试使用默认值修正");
+          properties[0] = 0x03;
+        }
+        const payloadArray = Array.from(payload)
+        const result = await JosnGet(payloadArray);
+        keyboardplay.value = result.data;
+        console.log(keyboardplay.value);
+        
+      } catch (e) {
+        connected.value = false;
+        ElMessage.warning("配置获取成功但解析失败")
+      }
+    }
+  } catch (error) {
+    connected.value = false;
+    // ElMessage.error(`获取配置失败: ${error.message}`)
+    deviceStatus.value = `获取配置失败: ${error.message}`
+  }
+}
+
+const waitForDeviceResponse = (timeout) => {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      reject(new Error("设备响应超时"))
+    }, timeout)
+
+    const handler = (event) => {
+      clearTimeout(timer)
+      device.value.removeEventListener("inputreport", handler)
+      resolve(new Uint8Array(event.data.buffer))
+    }
+
+    device.value.addEventListener("inputreport", handler)
+  })
+}
+
+const logReceivedData = (data) => {
+  const hexString = Array.from(data)
+    .map(byte => byte.toString(16).padStart(2, '0'))
+    .join(' ')
+  const newLog = `${new Date().toLocaleTimeString()}: ${hexString}\n${receivedData.value}`
+  receivedData.value = newLog.slice(0, 500)
+}
+
+  // onMounted( async() => {
+  //   await connectHIDDevice();
+  //   await sendHIDData();
+  //   await fetchConfig();
+  // });
 
   return {
     // 状态
     connected,
-    isRefreshing,
     currentDevice,
     soundEnabled,
     volume,
@@ -496,15 +356,15 @@ const saveSettings = async () => {
     macros,
     isRecording,
     activeMacro,
-      receivedJson,
-  jsonLoading,
-  jsonError,
-    fetchDeviceJson,
+    receivedJson,
+    jsonLoading,
+    isConnecting,
+    jsonError,
     // 方法
-    connectDevice,
+
+    sendHIDData,
+    fetchConfig,
     disconnectDevice,
-    loadSettings,
-    saveSettings,
     resetSettings,
     addMacro,
     sendReport,
