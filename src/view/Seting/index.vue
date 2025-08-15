@@ -68,21 +68,24 @@
 
 
       <!-- 其他设置卡片 -->
-      <el-card class="setting-card">
+            <el-card class="get-config">
         <template #header>
           <div class="card-header">
-            <i class="el-icon-more"></i>
-            <span>其他设置</span>
+            <i class="el-icon-connection"></i>
+            <span>获取配置</span>
           </div>
         </template>
-
-         <el-input type="textarea" :rows="5" placeholder="输入要发送的数据" v-model="inputData1"
+        <el-row style="background:#fff;padding:16px 16px 0;margin-bottom:32px;">
+          <div style="margin-top: 20px;">
+            <el-input type="textarea" :rows="5" placeholder="输入要发送的数据（16进制，用空格分隔，例如：01 A2 B3 ...）" v-model="inputData"
               style="margin-bottom: 10px;" />
-          <el-button type="success" @click="send">发送数据</el-button>
+            <el-button type="success" @click="sendHIDData">发送数据</el-button>
+          </div>
           <div v-if="receivedData.length > 0" style="margin-top: 20px;">
             <h4>接收到的数据：</h4>
             <el-input type="textarea" :rows="5" :value="receivedData" readonly />
           </div>
+        </el-row>
       </el-card>
     </div>
 
@@ -111,14 +114,10 @@ const keyboard = useKeyboardStore()
 const isConnected = ref(false);
 // 设备状态相关
 const deviceStatus = ref('')
-const device = ref(null)
-const inputData = ref('fe 02')
-const inputData1 = ref('')
-const receivedData = ref('')
-const receivedData1 = ref('')
 const configData = ref(null)
-const isFetchingConfig = ref(false)
 const MSG_LEN = 32
+const inputData = ref('')
+const receivedData = ref('')
 
 // 使用store中的数据
 const soundEnabled = computed({
@@ -145,8 +144,6 @@ const soundOptions = [
   { value: 'custom', label: '自定义音效' }
 ]
 
-const hidDevice = ref('');
-
 // 设备连接函数
 const connectDevice = async () => {
   try {
@@ -164,18 +161,14 @@ const connectDevice = async () => {
       deviceStatus.value = "未选择任何设备"
       return
     }
-    hidDevice.value = devices[0]
-    useUserstore.name = hidDevice.value.productName;
-    deviceStatus.value = `正在连接设备: ${hidDevice.value.productName}...`
-    if(!hidDevice.value.opened){
-        await hidDevice.value.open()
+    useUserstore.hidDevice = devices[0]
+    useUserstore.name = useUserstore.hidDevice.productName;
+    deviceStatus.value = `正在连接设备: ${useUserstore.hidDevice.productName}...`
+    if(!useUserstore.hidDevice.opened){
+        await useUserstore.hidDevice.open()
     }   
-    device.value = hidDevice.value
-    deviceStatus.value = `已连接设备: ${hidDevice.value.productName}`
-    hidDevice.value.addEventListener("inputreport", event => {
-        const data = new Uint8Array(event.data.buffer)
-        logReceivedData(data)
-    })
+    useUserstore.hidDevice
+    deviceStatus.value = `已连接设备: ${useUserstore.hidDevice.productName}`
     await sleep1Seconds();
     const hexString = inputData.value.trim()
     const hexArray = hexString.split(/\s+/)
@@ -187,9 +180,11 @@ const connectDevice = async () => {
         uint8Array[i] = 0
       }
     }
-    await device.value.sendReport(0x0, uint8Array)
+    await useUserstore.hidDevice.sendReport(0x0, uint8Array)
     await sleep1Seconds();
     await fetchConfig();
+    await sleep1Seconds();
+    await sendSpecificCommand();
     if (useUserstore.keyboard) {
          ElMessage.success('设备连接成功');
          useUserstore.init = false;
@@ -205,11 +200,10 @@ const connectDevice = async () => {
   }
 };
 
-const send = async()=>{
-    const hexString = inputData1.value.trim()
+const sendHIDData = async () => {
+    const hexString = inputData.value.trim()
     const hexArray = hexString.split(/\s+/)
     const uint8Array = new Uint8Array(32)
-
     for (let i = 0; i < 32; i++) {
       if (i < hexArray.length) {
         uint8Array[i] = parseInt(hexArray[i], 16)
@@ -217,27 +211,41 @@ const send = async()=>{
         uint8Array[i] = 0
       }
     }
-    await device.value.sendReport(0x0, uint8Array)
-    ElMessage.success("数据发送成功")
-    console.log("发送的数据：", uint8Array)
-    device.value.addEventListener('inputreport', event => {
-      const { data } = event
-      logReceivedData(data)
+    await useUserstore.hidDevice.sendReport(0x0, uint8Array)
+    useUserstore.hidDevice.addEventListener("inputreport", event => {
+      const data = new Uint8Array(event.data.buffer)
+      receivedData.value = Array.from(data)
+        .map(byte => byte.toString(16).padStart(2, '0'))
+        .join(' ')
     })
 }
 
+const sendSpecificCommand = async () => {
+  try {
+    const command = new Uint8Array(32);
+    command[0] = 0x11; 
+    await useUserstore.hidDevice.sendReport(0x0, command);
+    const response = await waitForSpecificResponse(1000);
+    if (response && response.length >= 2 && response[0] === 0x11) {
+      useUserstore.maxtier = response[1];
+    }
+  } catch (error) {
+    console.error("发送特定命令失败:", error);
+  }
+};
 
 const disconnectDevice = async () => {
   useUserstore.reset();
   isConnected.value = false;
   ElMessage.info('设备已断开')
 }
+
 const fetchConfig = async () => {
   configData.value = null
   deviceStatus.value = "正在获取配置..."
   try {
     const sizeCmd = new Uint8Array([0xFE, 0x01])
-    await device.value.sendReport(0x0, sizeCmd)
+    await useUserstore.hidDevice.sendReport(0x0, sizeCmd)
     const sizeData = await waitForDeviceResponse(1000)
     if (!sizeData || sizeData.length < 4) {
       throw new Error("获取大小失败：无效的响应")
@@ -248,7 +256,7 @@ const fetchConfig = async () => {
     let remaining = sz
     while (remaining > 0) {
       const blockCmd = new Uint8Array([0xFE, 0x02, block & 0xFF])
-      await device.value.sendReport(0x0, blockCmd)
+      await useUserstore.hidDevice.sendReport(0x0, blockCmd)
       const packet = await waitForDeviceResponse(1000)
       if (!packet) {
         throw new Error(`获取数据块 ${block} 失败：超时`)
@@ -291,28 +299,37 @@ const waitForDeviceResponse = (timeout) => {
     const timer = setTimeout(() => {
       reject(new Error("设备响应超时"))
     }, timeout)
-
     const handler = (event) => {
       clearTimeout(timer)
-      device.value.removeEventListener("inputreport", handler)
+      useUserstore.hidDevice.removeEventListener("inputreport", handler)
       resolve(new Uint8Array(event.data.buffer))
     }
-
-    device.value.addEventListener("inputreport", handler)
+    useUserstore.hidDevice.addEventListener("inputreport", handler)
   })
 }
 
-const logReceivedData = (data) => {
-  const hexString = Array.from(data)
-    .map(byte => byte.toString(16).padStart(2, '0'))
-    .join(' ')
-  const newLog = `${new Date().toLocaleTimeString()}: ${hexString}\n${receivedData.value}`
-  receivedData.value = newLog.slice(0, 500)
-}
+const waitForSpecificResponse = (timeout) => {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      reject(new Error("响应超时"));
+      useUserstore.hidDevice.removeEventListener("inputreport", handler);
+    }, timeout);
+    const handler = (event) => {
+      const data = new Uint8Array(event.data.buffer);
+      // 检查是否是期望的响应 (第一个字节为0x11)
+      if (data.length > 0 && data[0] === 0x11) {
+        clearTimeout(timer);
+        resolve(data);
+        useUserstore.hidDevice.removeEventListener("inputreport", handler);
+      }
+    };
+    useUserstore.hidDevice.addEventListener("inputreport", handler);
+  });
+};
 
 // 保存设置
 const saveSettings = () => {
-  keyboard.saveSettings()
+  // keyboard.saveSettings()
   ElMessage.success('设置已保存')
 }
 
@@ -357,13 +374,8 @@ const handleMacroToggle = (val) => {
   console.log(`宏功能 ${val ? '启用' : '禁用'}`)
 }
 
-const handleRgbToggle = (val) => {
-  console.log(`RGB灯光 ${val ? '启用' : '禁用'}`)
-}
 
-const formatDelay = (val) => {
-  return `${val}ms`
-}
+
 
 function sleep1Seconds() {
   return new Promise(resolve => {

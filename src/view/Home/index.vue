@@ -1,45 +1,291 @@
 <template>
   <div class="keyboard-tester" tabindex="0">
-    <div class="keyboard-container">
-      <div v-for="(row, rowIndex) in keyboardLayout" :key="rowIndex" class="keyboard-row">
-        <div 
-          v-for="(key, keyIndex) in row" 
-          :key="`${rowIndex}-${keyIndex}`"
-          :class="['key', { active: pressedKeys.has(key.code) }]"
-          @mousedown="key.type === 'key' && simulateKeyPress(key.code)"
-          :style="{
-            width: key.width + 'px',
-            height: key.height + 'px',
-            'background-color': key.color,
-            'margin-right': keyIndex === row.length - 1 ? '0' : '4px'
-          }"
-        >
-          <!-- 显示键位信息 -->
-          <div v-if="key.type === 'key'" class="key-label">{{ key.matrix[0] }},{{ key.matrix[1] }}</div>
+    <div class="under">
+      <div class="nav">
+        <span>层</span>
+        <el-select v-model="tier" placeholder="Select" class="nav_Select">
+          <el-option
+            v-for="item in maxtier"
+            :key="item-1"
+            :label="item-1"
+            :value="item-1"
+          />
+        </el-select>        
+        <!-- 状态显示 -->
+        <div class="remap-status">
+          <span>
+            <!-- 选中上下两个地方的键位即可替换键位 -->
+          </span>
+          
+        </div>
+      </div>
+      <div class="keyboard-container">
+        <div v-for="(row, rowIndex) in keyboardLayout" :key="rowIndex" class="keyboard-row">
+          <div 
+            v-for="(key, keyIndex) in row" 
+            :key="`${rowIndex}-${keyIndex}`"
+            :class="['key', { 
+              active: pressedKeys.has(key.code), 
+              empty: key.empty,
+              selected: selectedKeyboardKey?.matrix.join(',') === key.matrix.join(',') 
+            }]"
+            @mousedown="key.type === 'key' && toggleKeyboardKey(key)"
+            :style="{
+              width: key.width + 'px',
+              height: key.height + 'px',
+              '--row-span': key.isTall ? 2 : 1,
+              'background-color': key.color,
+              'margin-right': keyIndex === row.length - 1 ? '0' : '4px'
+            }"
+          >
+              <div v-if="key.type === 'key'" class="key-label">
+              <div class="key-value">{{ (key.values[tier]) }}</div>
+            </div>
+          </div>
         </div>
       </div>
     </div>
     
     <div class="status">
-      
+      <div class="seleters">
+        <div class="radio-group">
+          <el-radio-group v-model="currentDisplayLayout" size="small">
+            <el-radio-button label="main">主键盘</el-radio-button>
+            <el-radio-button label="function">功能键</el-radio-button>
+          </el-radio-group>
+        </div>
+      </div>
+      <div class="keyboard-display">
+        <div v-for="(row, rowIndex) in displayKeyboardLayout" 
+            :key="'display-'+rowIndex" 
+            class="keyboard-row_under">
+          <div 
+            v-for="(key, keyIndex) in row" 
+            :key="'display-'+rowIndex+'-'+keyIndex"
+            :class="['key', { 
+              active: pressedKeys.has(key.code), 
+              empty: key.type === 'empty',
+              tall: key.isTall,
+              selectedForRemap: selectedKeyForRemap?.matrix.join(',') === key.matrix.join(',')
+            }]"
+            @click="toggleKeyForRemap(key)"
+            :style="{
+              width: key.width + 'px',
+              height: key.isTall ? (baseKeyHeight_under * 2.25) + 'px' : baseKeyHeight_under + 'px',
+              'margin-left': key.marginLeft + 'px',
+            }"
+          >
+            <div v-if="key.type === 'key'" class="key-label">
+              <div class="key-value">{{ key.value }}</div>
+            </div>
+          </div>
+        </div>
+      </div>
     </div>
   </div>
 </template>
 
 <script setup>
-import { ref,watch, onMounted, computed } from 'vue';
+import { ref, watch, onMounted, computed } from 'vue';
 import useUserStore from '@/stores/useUserStore'
+import { ElMessage } from 'element-plus';
+import { getKeycodeLabel } from '@/utils/keycodes';
+import { getKeycodeName } from '@/utils/keycodes_v6';
+import { keyboardLayouts } from '@/utils/keyboard-layouts';
 
+const currentDisplayLayout = ref('main');
 const useUserstore = useUserStore();
-const baseKeyWidth = 44;
-const baseKeyHeight = 44;
+const baseKeyWidth = 55;
+const baseKeyHeight = 55;
 const pressedKeys = ref(new Set());
-const keyPressCount = ref(0);
-const apm = ref(0);
-const keyPressTimes = ref([]);
 const keyboardLayout = ref([]);
+const tier = ref(0);
+const maxtier = ref(0); 
+const keymapData = ref(new Uint8Array(0));
+const chunkSize = 28;
+const totalKeyBytes = ref(0);
 
-// 计算每行最大宽度
+const displayKeyboardLayout = ref([]);
+const baseKeyWidth_under = 43;
+const baseKeyHeight_under = 33;
+
+// 两个选择状态
+const selectedKeyForRemap = ref(null); // 下面选择的键码
+const selectedKeyboardKey = ref(null); // 上面选择的键位置
+
+watch(currentDisplayLayout, () => {
+  generateDisplayKeyboardLayout();
+});
+
+// 切换显示键盘的键（下面）- 选择/取消选择键码
+const toggleKeyForRemap = (key) => {
+  if (key.type === 'key') {
+    // 如果点击的是已选中的键，则取消选择
+    if (selectedKeyForRemap.value && 
+        selectedKeyForRemap.value.matrix.join(',') === key.matrix.join(',')) {
+      selectedKeyForRemap.value = null;
+    } else {
+      selectedKeyForRemap.value = key;
+      if (selectedKeyboardKey.value) {
+        remapKey();
+      }
+    }
+  }
+};
+
+const generateDisplayKeyboardLayout = () => {
+  const keyboardLayout = currentDisplayLayout.value === 'main' 
+    ? keyboardLayouts.mainKeyboard 
+    : keyboardLayouts.functionKeyboard;
+  
+  const layout = [];
+  let baseWidth = currentDisplayLayout.value === 'main' 
+    ? baseKeyWidth_under 
+    : baseKeyWidth_under * 1.2;
+  
+  let baseHeight = currentDisplayLayout.value === 'main' 
+    ? baseKeyHeight_under 
+    : baseKeyHeight_under * 1.2;
+  
+  keyboardLayout.keymap.forEach((row, rowIndex) => {
+    const newRow = [];
+    let currentMarginLeft = 0;
+    let pendingWidth = baseWidth;
+    let pendingHeight = baseHeight;
+    
+    row.forEach(item => {
+      if (typeof item === 'string') {
+        const [matrix, keycode] = item.split(':');
+        const [row, col] = matrix.split(',').map(Number);
+        const isTall = pendingHeight > baseHeight;
+        let rawValue;
+        if (keycode.startsWith('0x')) {
+            rawValue = parseInt(keycode, 16);
+        } else {
+            // 检查字符串是否包含非数字字符（即十六进制字符）
+            if (/[a-fA-F]/.test(keycode)) {
+                rawValue = parseInt(keycode, 16);
+            } else {
+                rawValue = parseInt(keycode, 10);
+            }
+        }
+        // 如果解析后是NaN，则设置为0（KC_NO）
+        if (isNaN(rawValue)) {
+            console.error(`Invalid keycode: ${keycode} at ${matrix}`);
+            rawValue = 0;
+        }
+        
+        newRow.push({
+          type: 'key',
+          code: `display-key-${row}-${col}`,
+          matrix: [row, col],
+          width: pendingWidth,
+          isTall: isTall,
+          marginLeft: currentMarginLeft,
+          value: getKeycodeDisplayValue(rawValue),
+          rawValue: rawValue
+        });
+        currentMarginLeft = 0;
+        pendingWidth = baseWidth;
+        pendingHeight = baseHeight;
+      } else if (item.k) {
+        currentMarginLeft = item.k * baseWidth;
+      } else if (item.w) {
+        pendingWidth = item.w * baseWidth;
+      } else if (item.h) {
+        pendingHeight = item.h * baseHeight;
+      }
+    });
+    
+    layout.push(newRow);
+  });
+  
+  displayKeyboardLayout.value = layout;
+};
+
+// 切换键盘布局的键（上面）- 选择/取消选择位置
+const toggleKeyboardKey = (key) => {
+  if (key.type === 'key') {
+    pressedKeys.value.add(key.code);
+    setTimeout(() => {
+      pressedKeys.value.delete(key.code);
+    }, 200);
+    
+    // 如果点击的是已选中的键，则取消选择
+    if (selectedKeyboardKey.value && 
+        selectedKeyboardKey.value.matrix.join(',') === key.matrix.join(',')) {
+      selectedKeyboardKey.value = null;
+    } else {
+      selectedKeyboardKey.value = key;     
+      // 如果已经选择了键码，自动发送改键指令
+      if (selectedKeyForRemap.value) {
+        remapKey();
+      }
+    }
+  }
+};
+
+// 执行改键操作
+const remapKey = async () => {
+  if (!selectedKeyboardKey.value) {
+    ElMessage.warning('请在上方键盘布局中选择一个键位');
+    return;
+  }
+  
+  if (!selectedKeyForRemap.value) {
+    ElMessage.warning('请在下方键盘中选择一个新键值');
+    return;
+  }
+  
+  if (!useUserstore.hidDevice || !useUserstore.hidDevice.opened) {
+    ElMessage.warning('设备未连接，无法发送改键指令');
+    return;
+  }
+  
+  const keycodeValue = selectedKeyForRemap.value.rawValue;
+  
+  // 创建32字节的命令缓冲区
+  const command = new Uint8Array(32);
+  command.fill(0); // 用0填充所有字节
+  
+  // 设置改键命令
+  command[0] = 0x05;     // 命令ID
+  command[1] = tier.value;  // 层数
+  command[2] = selectedKeyboardKey.value.matrix[0]; // 行
+  command[3] = selectedKeyboardKey.value.matrix[1]; // 列
+  command[4] = (keycodeValue >> 8) & 0xFF; // 键码高字节
+  command[5] = keycodeValue & 0xFF;        // 键码低字节
+  
+  try {
+    console.log("发送改键指令:", Array.from(command).map(b => b.toString(16).padStart(2, '0')).join(' '));
+    
+    await useUserstore.hidDevice.sendReport(0x0, command);
+    ElMessage.success('改键成功');
+    
+    // 延迟后刷新键值
+    setTimeout(() => {
+      fetchKeymapData();
+      // 重置选择状态
+      selectedKeyForRemap.value = null;
+      selectedKeyboardKey.value = null;
+    }, 300);
+  } catch (error) {
+    console.error('发送改键指令失败:', error);
+    ElMessage.error(`发送改键指令失败: ${error.message}`);
+  }
+};
+
+
+
+const getKeycodeDisplayValue = (keycode) => {
+  try {
+    const name = getKeycodeName(keycode);
+    return getKeycodeLabel(name) || '?';
+  } catch {
+    return '?';
+  }
+};
+
 const maxRowWidth = computed(() => {
   let max = 0;
   keyboardLayout.value.forEach(row => {
@@ -50,19 +296,29 @@ const maxRowWidth = computed(() => {
 });
 
 watch(() => useUserstore.keyboard, (newVal) => {
-    generateKeyboardLayout();
+  generateKeyboardLayout();  
+  generateDisplayKeyboardLayout();
+});
+
+onMounted(()=>{
+    generateKeyboardLayout();  
+  generateDisplayKeyboardLayout();
 })
 
+watch(tier, () => {
+  updateKeyValues();
+});
 
 // 生成键盘布局
 const generateKeyboardLayout = () => {
   const layout = [];
+  maxtier.value = useUserstore.maxtier;
+  let keyIndex = 0;
   useUserstore.keyboard.layouts?.keymap.forEach((row, rowIndex) => {
     const newRow = [];
-    let currentWidth = baseKeyWidth; // 默认键宽度
+    let currentWidth = baseKeyWidth;
     row.forEach(item => {
       if (typeof item === 'string') {
-        // 普通键位
         const matrix = item.split(',').map(Number);
         newRow.push({
           type: 'key',
@@ -70,87 +326,156 @@ const generateKeyboardLayout = () => {
           matrix: matrix,
           width: currentWidth,
           height: baseKeyHeight,
-          color: '#444'
+          color: '#444',
+          index: keyIndex++,
+          values: []
         });
-        // 重置为默认宽度
         currentWidth = baseKeyWidth;
       } else if (item.w) {
-        // 设置下一个键的宽度
         currentWidth = item.w * baseKeyWidth;
       }
     });
-    
     layout.push(newRow);
+    fetchKeymapData();
   });
-  
   keyboardLayout.value = layout;
 };
 
-// 模拟按键按下
-const simulateKeyPress = (keyCode) => {
-  if (!pressedKeys.value.has(keyCode)) {
-    pressedKeys.value.add(keyCode);
-    keyPressCount.value += 1;
-    updateAPM();
-    
-    // 200ms后释放按键
-    setTimeout(() => {
-      pressedKeys.value.delete(keyCode);
-    }, 200);
+const fetchKeymapData = async () => {
+  if (!useUserstore.hidDevice || !useUserstore.hidDevice.opened) {
+    ElMessage.warning('设备未连接，无法获取键盘映射数据');
+    return;
+  }
+  const rows = useUserstore.keyboard.matrix.rows;
+  const cols = useUserstore.keyboard.matrix.cols;
+  totalKeyBytes.value = rows * cols * maxtier.value * 2;
+  try {
+    keymapData.value = new Uint8Array(totalKeyBytes.value);
+    let offset = 0;
+    while (offset < totalKeyBytes.value) {
+      const currentChunkSize = Math.min(chunkSize, totalKeyBytes.value - offset);
+      const command = new Uint8Array(32);
+      command[0] = 0x12;
+      command[1] = (offset >> 8) & 0xFF;
+      command[2] = offset & 0xFF;
+      command[3] = currentChunkSize;
+      await useUserstore.hidDevice.sendReport(0x0, command);
+      const response = await waitForDeviceResponse(2000);
+      if (response && response.length >= 4 && 
+          response[0] === 0x12 && 
+          response[1] === command[1] && 
+          response[2] === command[2] && 
+          response[3] === command[3]) {
+        const dataStart = 4;
+        const dataEnd = dataStart + currentChunkSize;
+        const responseData = response.slice(dataStart, dataEnd);
+        keymapData.value.set(responseData, offset);
+        offset += currentChunkSize;
+      }
+    }
+    updateKeyValues();
+  } catch (error) {
+    console.error('获取键盘映射数据失败:', error);
+    ElMessage.error(`获取键盘映射数据失败: ${error.message}`);
   }
 };
 
-// 更新APM
-const updateAPM = () => {
-  const now = Date.now();
-  keyPressTimes.value.push(now);
+const updateKeyValues = () => {
+  if (!keyboardLayout.value.length || keymapData.value.length < totalKeyBytes.value) return;
   
-  // 保留最近60秒的记录
-  keyPressTimes.value = keyPressTimes.value.filter(time => now - time <= 60000);
+  const rows = useUserstore.keyboard.matrix.rows;
+  const cols = useUserstore.keyboard.matrix.cols;
   
-  // 计算APM
-  if (keyPressTimes.value.length > 0) {
-    const timeDiff = now - keyPressTimes.value[0];
-    apm.value = Math.round((keyPressTimes.value.length * 60000) / Math.max(1, timeDiff));
-  } else {
-    apm.value = 0;
-  }
+  keyboardLayout.value.forEach(row => {
+    row.forEach(key => {
+      if (key.type === 'key') {
+        const rowIndex = key.matrix[0];
+        const colIndex = key.matrix[1];
+        const keyIndex = rowIndex * cols + colIndex;
+        const valueOffset = (tier.value * rows * cols * 2) + (keyIndex * 2);
+        
+        if (valueOffset + 1 < keymapData.value.length) {
+          const lowByte = keymapData.value[valueOffset];
+          const highByte = keymapData.value[valueOffset + 1];
+          const keyValue = (lowByte << 8) | highByte;
+          
+          const keyName = getKeycodeName(keyValue);
+          const keyLabel = getKeycodeLabel(keyName);
+          key.values[tier.value] = keyLabel;
+        }
+      }
+    });
+  });
 };
 
-// 重置计数器
-const resetCounters = () => {
-  keyPressCount.value = 0;
-  pressedKeys.value.clear();
-  keyPressTimes.value = [];
-  apm.value = 0;
+const waitForDeviceResponse = (timeout) => {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      reject(new Error('设备响应超时'));
+      useUserstore.hidDevice.removeEventListener('inputreport', handler);
+    }, timeout);
+
+    const handler = (event) => {
+      clearTimeout(timer);
+      useUserstore.hidDevice.removeEventListener('inputreport', handler);
+      resolve(new Uint8Array(event.data.buffer));
+    };
+
+    useUserstore.hidDevice.addEventListener('inputreport', handler);
+  });
 };
 
-// 初始化键盘布局
 onMounted(() => {
-  generateKeyboardLayout();
+  if (useUserstore.keyboard) {
+    generateKeyboardLayout();
+    generateDisplayKeyboardLayout();
+  }
 });
 </script>
 
 <style scoped>
 .keyboard-tester {
   font-family: Arial, sans-serif;
-  max-width: 1200px;
   margin: 0 auto;
-  padding: 20px;
   outline: none;
   display: flex;
   flex-direction: column;
   align-items: center;
   background-color: #f5f5f5;
-  border-radius: 10px;
+  /* border-radius: 10px; */
+}
+
+.under{
+  width: 100%;
+  display: flex;
+}
+
+.nav {
+  margin-top: 15px;
+  margin-left: 10px;
+  align-items: center;
+  margin-bottom: -40px;
+  flex-wrap: wrap;
+  white-space: nowrap;
+}
+
+.remap-status {
+  padding-top: 20px;
+  font-size: 18px;
+  color: #202020;
+  display: flex;
+  span{
+    font-size: 18px;
+    font-weight: bolder;
+  }
 }
 
 .keyboard-container {
+  margin-top: 10px;
   display: flex;
   flex-direction: column;
   width: 100%;
   gap: 8px;
-  margin-bottom: 20px;
   align-items: center;
 }
 
@@ -159,91 +484,143 @@ onMounted(() => {
   justify-content: center;
   width: v-bind('maxRowWidth + "px"');
 }
+.keyboard-row_under {
+  display: flex;
+  position: relative;
+  height: v-bind('baseKeyHeight_under + "px"');
+  align-items: flex-start;
+  margin-bottom: 8px;
+}
+
+.keyboard-row:last-child {
+  justify-content: space-between;
+  padding: 0 10px;
+}
 
 .key {
+  position: relative;
+  margin-right: 4px;
+  background-color: #f8f8f8;
+  border: 1px solid #ddd;
+  border-radius: 4px;
   display: flex;
+  color: white;
   align-items: center;
   justify-content: center;
-  background-color: #444;
-  border-radius: 6px;
-  box-shadow: 0 3px 0 #222;
-  transition: all 0.1s;
-  user-select: none;
-  font-size: 12px;
-  text-align: center;
-  color: white;
-  overflow: hidden;
+  transition: all 0.2s;
+  cursor: pointer;
 }
 
 .key.active {
   background-color: #73c1f1;
   transform: translateY(2px);
   box-shadow: 0 1px 0 #222;
+  border-color: #91d5ff;
+}
+
+/* 上面键盘选择的键位样式 */
+.key.selected {
+  box-shadow: 0 0 0 3px #ff9900;
+  z-index: 10;
+  transform: scale(1.05);
+}
+
+/* 下面键盘选择的键码样式 */
+.key.selectedForRemap {
+  box-shadow: 0 0 0 3px #73c1f1;
+  z-index: 10;
+  transform: scale(1.05);
 }
 
 .key-label {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
   background: rgba(0, 0, 0, 0.3);
   border-radius: 4px;
   padding: 2px 4px;
   font-size: 10px;
 }
 
+/* 放大上面键盘的字体 */
+.keyboard-container .key-value {
+  font-size: 14px; /* 从10px增加到14px */
+  margin-top: 2px;
+  font-weight: bold;
+}
+
 .status {
-  height: 260px;
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 20px;
+  gap: 2px;
   margin-top: 20px;
   padding: 15px;
   background-color: #333;
-  border-radius: 5px;
   color: white;
   width: 100%;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
 }
-
-.status-item {
+.seleters{
+  position: absolute;
   display: flex;
+  top: 0;
+  left: 0;
   flex-direction: column;
-  align-items: center;
+  align-items: flex-start;
+  padding: 10px 15px;
   min-width: 100px;
 }
 
-.value {
-  font-size: 24px;
-  font-weight: bold;
-  color: #ff5722;
-  margin-top: 5px;
+.radio-group {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
 }
 
-.reset-btn {
-  padding: 8px 20px;
-  background-color: #fff;
-  color: #000;
-  border: none;
-  border-radius: 5px;
-  cursor: pointer;
-  font-weight: bold;
-  transition: background-color 0.2s;
+.radio-group :deep(.el-radio-button) {
+  margin: 0;
 }
 
-.reset-btn:hover {
-  background-color: #eee;
+.radio-group :deep(.el-radio-button__inner) {
+  padding: 10px 15px;
+  font-size: 14px;
+  border-radius: 4px;
 }
 
-.apm .value {
-  color: #4caf50;
+.nav_Select{
+  width: 80px;
+  margin-left: 10px; 
+  margin-top: -4px;
 }
 
-p {
+.keyboard-display .key-label {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px;
+  font-size: 12px;
+  word-break: break-word;
   text-align: center;
-  color: #666;
-  margin-bottom: 20px;
 }
 
-/* 最后一行特殊处理 */
-.keyboard-row:last-child {
-  justify-content: space-between;
-  padding: 0 10px;
+.keyboard-display .key.active {
+  background-color: #e6f7ff;
+  border-color: #91d5ff;
+}
+
+.keyboard-display .key-label {
+  background: rgba(255, 255, 255, 0.7);
+}
+
+.keyboard-display .key-value {
+  font-size: 10px;
+  color: #333;
 }
 </style>

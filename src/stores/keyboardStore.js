@@ -3,8 +3,44 @@ import { defineStore } from 'pinia'
 import { ref ,computed } from 'vue'
 import { ElMessage } from 'element-plus'
 import { JosnGet } from "@/api/josnget";
+import useUserStore from '@/stores/useUserStore'
 
+const useUserstore = useUserStore();
 export const useKeyboardStore = defineStore('keyboard', () => {
+
+  const sendHIDData = async (inputData) => {
+      const receivedData = ref('');
+      const hexString = inputData.trim()
+      const hexArray = hexString.split(/\s+/)
+      const uint8Array = new Uint8Array(32)
+      for (let i = 0; i < 32; i++) {
+        if (i < hexArray.length) {
+          uint8Array[i] = parseInt(hexArray[i], 16)
+        } else {
+          uint8Array[i] = 0
+        }
+      }
+      await useUserstore.hidDevice.sendReport(0x0, uint8Array)
+      useUserstore.hidDevice.addEventListener("inputreport", event => {
+        const data = new Uint8Array(event.data.buffer)
+        const hexString = Array.from(data)
+          .map(byte => byte.toString(16).padStart(2, '0'))
+          .join(' ')
+        const newLog = `${new Date().toLocaleTimeString()}: ${hexString}\n${receivedData.value}`
+        receivedData.value = newLog.slice(0, 500)
+      })      
+              
+      return receivedData.value;
+  }
+
+
+
+
+
+
+
+
+
   // 设备连接状态
   const connected = ref(false)
   const currentDevice = ref(null)
@@ -230,32 +266,6 @@ export const useKeyboardStore = defineStore('keyboard', () => {
   const saveMacros = () => {
     localStorage.setItem('keyboardMacros', JSON.stringify(macros.value))
   }
-
-
-
-const sendHIDData = async () => {
-  if (!device.value) {
-    deviceStatus.value = "请先连接设备"
-    return
-  }
-  try {
-    const hexString = inputData.value.trim()
-    const hexArray = hexString.split(/\s+/)
-    const uint8Array = new Uint8Array(32)
-
-    for (let i = 0; i < 32; i++) {
-      if (i < hexArray.length) {
-        uint8Array[i] = parseInt(hexArray[i], 16)
-      } else {
-        uint8Array[i] = 0
-      }
-    }
-    await device.value.sendReport(0x0, uint8Array)
-  } catch (error) {
-    connected.value = false;
-    deviceStatus.value = `数据发送失败: ${error.message}`
-  }
-}
 
 const fetchConfig = async () => {
   deviceStatus.value = "正在获取配置..."

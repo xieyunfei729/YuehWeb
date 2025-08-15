@@ -2,7 +2,8 @@ import { defineStore } from 'pinia'
 import { ref } from 'vue';
 
 const getInitialState = () => ({
-  
+  hidDevice: "",
+  maxtier: "",
   name: "",
   isConnecting: true,
   keyboard: ""
@@ -10,7 +11,9 @@ const getInitialState = () => ({
 
 const useUserStore = defineStore('User',{
   state: () => ({
+    hidDevice: "",
     init: true,
+    maxtier: "",
     name: "",
     isConnecting: true,
     keyboard: ""

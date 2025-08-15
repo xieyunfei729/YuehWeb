@@ -45,7 +45,6 @@ import { JosnGet } from "@/api/josnget";
 const useUserstore = useUserStore();
 // 设备状态相关
 const deviceStatus = ref('')
-const device = ref(null)
 const inputData = ref('fe 02')
 const receivedData = ref('')
 const configData = ref(null)
@@ -60,7 +59,6 @@ const connectDevice = async () => {
         ElMessage.error("浏览器不支持 WebHID")
         return
     }
-
     deviceStatus.value = "正在请求设备..."
     const devices = await navigator.hid.requestDevice({
         filters: [{ usagePage: 65376, usage: 97 }]
@@ -69,15 +67,14 @@ const connectDevice = async () => {
       deviceStatus.value = "未选择任何设备"
       return
     }
-    const hidDevice = devices[0]
-    useUserstore.name = hidDevice.productName;
-    deviceStatus.value = `正在连接设备: ${hidDevice.productName}...`
-    if(!hidDevice.opened){
-        await hidDevice.open()
+    useUserstore.hidDevice = devices[0]
+    useUserstore.name = useUserstore.hidDevice.productName;
+    deviceStatus.value = `正在连接设备: ${useUserstore.hidDevice.productName}...`
+    if(!useUserstore.hidDevice.opened){
+        await useUserstore.hidDevice.open()
     }   
-    device.value = hidDevice
-    deviceStatus.value = `已连接设备: ${hidDevice.productName}`
-    hidDevice.addEventListener("inputreport", event => {
+    deviceStatus.value = `已连接设备: ${useUserstore.hidDevice.productName}`
+    useUserstore.hidDevice.addEventListener("inputreport", event => {
         const data = new Uint8Array(event.data.buffer)
         logReceivedData(data)
     })
@@ -92,7 +89,11 @@ const connectDevice = async () => {
         uint8Array[i] = 0
       }
     }
-    await device.value.sendReport(0x0, uint8Array)
+    await useUserstore.hidDevice.sendReport(0x0, uint8Array)
+    await sleep1Seconds();
+    await fetchConfig();
+    await sleep1Seconds();
+    await sendSpecificCommand();
     await sleep1Seconds();
     await fetchConfig();
     if (useUserstore.keyboard) {
@@ -110,13 +111,12 @@ const connectDevice = async () => {
   }
 };
 
-
 const fetchConfig = async () => {
   configData.value = null
   deviceStatus.value = "正在获取配置..."
   try {
     const sizeCmd = new Uint8Array([0xFE, 0x01])
-    await device.value.sendReport(0x0, sizeCmd)
+    await useUserstore.hidDevice.sendReport(0x0, sizeCmd)
     const sizeData = await waitForDeviceResponse(1000)
     if (!sizeData || sizeData.length < 4) {
       throw new Error("获取大小失败：无效的响应")
@@ -127,7 +127,7 @@ const fetchConfig = async () => {
     let remaining = sz
     while (remaining > 0) {
       const blockCmd = new Uint8Array([0xFE, 0x02, block & 0xFF])
-      await device.value.sendReport(0x0, blockCmd)
+      await useUserstore.hidDevice.sendReport(0x0, blockCmd)
       const packet = await waitForDeviceResponse(1000)
       if (!packet) {
         throw new Error(`获取数据块 ${block} 失败：超时`)
@@ -172,6 +172,20 @@ const logReceivedData = (data) => {
   receivedData.value = newLog.slice(0, 500)
 }
 
+const sendSpecificCommand = async () => {
+  try {
+    const command = new Uint8Array(32);
+    command[0] = 0x11; 
+    await useUserstore.hidDevice.sendReport(0x0, command);
+    const response = await waitForSpecificResponse(1000);
+    if (response && response.length >= 2 && response[0] === 0x11) {
+      useUserstore.maxtier = response[1];
+    }
+  } catch (error) {
+    console.error("发送特定命令失败:", error);
+  }
+};
+
 const waitForDeviceResponse = (timeout) => {
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => {
@@ -180,13 +194,33 @@ const waitForDeviceResponse = (timeout) => {
 
     const handler = (event) => {
       clearTimeout(timer)
-      device.value.removeEventListener("inputreport", handler)
+      useUserstore.hidDevice.removeEventListener("inputreport", handler)
       resolve(new Uint8Array(event.data.buffer))
     }
-
-    device.value.addEventListener("inputreport", handler)
+    useUserstore.hidDevice.addEventListener("inputreport", handler)
   })
 }
+
+
+const waitForSpecificResponse = (timeout) => {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      reject(new Error("响应超时"));
+      useUserstore.hidDevice.removeEventListener("inputreport", handler);
+    }, timeout);
+    const handler = (event) => {
+      const data = new Uint8Array(event.data.buffer);
+      // 检查是否是期望的响应 (第一个字节为0x11)
+      if (data.length > 0 && data[0] === 0x11) {
+        clearTimeout(timer);
+        resolve(data);
+        useUserstore.hidDevice.removeEventListener("inputreport", handler);
+      }
+    };
+    useUserstore.hidDevice.addEventListener("inputreport", handler);
+  });
+};
+
 
 function sleep1Seconds() {
   return new Promise(resolve => {
@@ -205,9 +239,8 @@ function sleep1Seconds() {
 }
 .main{
     border-top: 3px solid #fdfdfd;
-    margin-top: 30px;
+    margin-top: 20px;
     width: 100%;
-    height: 87vh;
     background-color: #3a3232;
 }
 
