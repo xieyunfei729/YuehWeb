@@ -29,6 +29,10 @@ const routes = [
             path: "seting",
             component: () => import("@/view/Seting/index.vue"),
           },
+          {
+            path: "Text",
+            component: () => import("@/view/Text/index.vue"),
+          },
         ]
     },
     {

@@ -103,7 +103,7 @@ const tier = ref(0);
 const maxtier = ref(0); 
 const keymapData = ref(new Uint8Array(0));
 const chunkSize = 28;
-const totalKeyBytes = ref(0);
+// const totalKeyBytes = ref(0);
 
 const displayKeyboardLayout = ref([]);
 const baseKeyWidth_under = 43;
@@ -296,14 +296,29 @@ const maxRowWidth = computed(() => {
 });
 
 watch(() => useUserstore.keyboard, (newVal) => {
-  generateKeyboardLayout();  
-  generateDisplayKeyboardLayout();
+  if (newVal) {
+    generateKeyboardLayout();  
+    generateDisplayKeyboardLayout();
+    if (useUserstore.keymapData && useUserstore.keymapData.length > 0) {
+      updateKeyValues();
+    } else {
+      fetchKeymapData();
+    }
+  }
 });
 
-onMounted(()=>{
+
+onMounted(() => {
+  if (useUserstore.keyboard) {
     generateKeyboardLayout();  
-  generateDisplayKeyboardLayout();
-})
+    generateDisplayKeyboardLayout();
+    if (useUserstore.keymapData && useUserstore.keymapData.length > 0) {
+      updateKeyValues();
+    } else {
+      fetchKeymapData();
+    }
+  }
+});
 
 watch(tier, () => {
   updateKeyValues();
@@ -314,7 +329,11 @@ const generateKeyboardLayout = () => {
   const layout = [];
   maxtier.value = useUserstore.maxtier;
   let keyIndex = 0;
-  useUserstore.keyboard.layouts?.keymap.forEach((row, rowIndex) => {
+  
+  // 使用 store 中的键盘布局数据
+  const keyboardData = useUserstore.keyboard;
+  
+  keyboardData.layouts?.keymap.forEach((row, rowIndex) => {
     const newRow = [];
     let currentWidth = baseKeyWidth;
     row.forEach(item => {
@@ -336,9 +355,14 @@ const generateKeyboardLayout = () => {
       }
     });
     layout.push(newRow);
-    fetchKeymapData();
   });
+  
   keyboardLayout.value = layout;
+  
+  // 如果已有键位数据，直接更新显示
+  if (useUserstore.keymapData && useUserstore.keymapData.length > 0) {
+    updateKeyValues();
+  }
 };
 
 const fetchKeymapData = async () => {
@@ -346,34 +370,44 @@ const fetchKeymapData = async () => {
     ElMessage.warning('设备未连接，无法获取键盘映射数据');
     return;
   }
+  
   const rows = useUserstore.keyboard.matrix.rows;
   const cols = useUserstore.keyboard.matrix.cols;
-  totalKeyBytes.value = rows * cols * maxtier.value * 2;
+  const totalKeyBytes = rows * cols * maxtier.value * 2;
+  
   try {
-    keymapData.value = new Uint8Array(totalKeyBytes.value);
+    const keymapData = new Uint8Array(totalKeyBytes);
     let offset = 0;
-    while (offset < totalKeyBytes.value) {
-      const currentChunkSize = Math.min(chunkSize, totalKeyBytes.value - offset);
+    
+    while (offset < totalKeyBytes) {
+      const currentChunkSize = Math.min(chunkSize, totalKeyBytes - offset);
       const command = new Uint8Array(32);
       command[0] = 0x12;
       command[1] = (offset >> 8) & 0xFF;
       command[2] = offset & 0xFF;
       command[3] = currentChunkSize;
+      
       await useUserstore.hidDevice.sendReport(0x0, command);
       const response = await waitForDeviceResponse(2000);
+      
       if (response && response.length >= 4 && 
           response[0] === 0x12 && 
           response[1] === command[1] && 
           response[2] === command[2] && 
           response[3] === command[3]) {
+        
         const dataStart = 4;
         const dataEnd = dataStart + currentChunkSize;
         const responseData = response.slice(dataStart, dataEnd);
-        keymapData.value.set(responseData, offset);
+        keymapData.set(responseData, offset);
         offset += currentChunkSize;
       }
     }
+    
+    // 将键位数据存储到 Pinia store
+    useUserstore.setKeymapData(keymapData);
     updateKeyValues();
+    
   } catch (error) {
     console.error('获取键盘映射数据失败:', error);
     ElMessage.error(`获取键盘映射数据失败: ${error.message}`);
@@ -381,10 +415,21 @@ const fetchKeymapData = async () => {
 };
 
 const updateKeyValues = () => {
-  if (!keyboardLayout.value.length || keymapData.value.length < totalKeyBytes.value) return;
+  // 从 store 获取键位数据
+  const keymapData = useUserstore.keymapData;
+  
+  if (!keyboardLayout.value.length || !keymapData || keymapData.length === 0) {
+    return;
+  }
   
   const rows = useUserstore.keyboard.matrix.rows;
   const cols = useUserstore.keyboard.matrix.cols;
+  const totalKeyBytes = rows * cols * maxtier.value * 2;
+  
+  if (keymapData.length < totalKeyBytes) {
+    console.warn('键位数据不完整，无法更新显示');
+    return;
+  }
   
   keyboardLayout.value.forEach(row => {
     row.forEach(key => {
@@ -394,13 +439,16 @@ const updateKeyValues = () => {
         const keyIndex = rowIndex * cols + colIndex;
         const valueOffset = (tier.value * rows * cols * 2) + (keyIndex * 2);
         
-        if (valueOffset + 1 < keymapData.value.length) {
-          const lowByte = keymapData.value[valueOffset];
-          const highByte = keymapData.value[valueOffset + 1];
+        if (valueOffset + 1 < keymapData.length) {
+          const lowByte = keymapData[valueOffset];
+          const highByte = keymapData[valueOffset + 1];
           const keyValue = (lowByte << 8) | highByte;
           
           const keyName = getKeycodeName(keyValue);
           const keyLabel = getKeycodeLabel(keyName);
+          
+          // 更新键位显示值
+          if (!key.values) key.values = [];
           key.values[tier.value] = keyLabel;
         }
       }
@@ -425,12 +473,6 @@ const waitForDeviceResponse = (timeout) => {
   });
 };
 
-onMounted(() => {
-  if (useUserstore.keyboard) {
-    generateKeyboardLayout();
-    generateDisplayKeyboardLayout();
-  }
-});
 </script>
 
 <style scoped>
