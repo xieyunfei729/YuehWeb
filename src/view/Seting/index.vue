@@ -148,11 +148,6 @@ const soundOptions = [
 const connectDevice = async () => {
   try {
     isConnected.value = true;
-    if (!("hid" in navigator)) {
-        ElMessage.error("浏览器不支持 WebHID")
-        return
-    }
-
     deviceStatus.value = "正在请求设备..."
     const devices = await navigator.hid.requestDevice({
         filters: [{ usagePage: 65376, usage: 97 }]
