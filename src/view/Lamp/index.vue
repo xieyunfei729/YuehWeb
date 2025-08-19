@@ -1,13 +1,5 @@
 <template>
   <div class="lighting-container">
-    <div class="lighting-header">
-      <h2><i class="el-icon-light-rain"></i> 键盘灯光设置</h2>
-      <el-divider />
-      <el-alert type="info" :closable="false">
-        自定义您的键盘灯光效果和颜色配置
-      </el-alert>
-    </div>
-
     <!-- 灯光模式选择 -->
     <div class="lighting-section">
       <el-card class="lighting-card">
@@ -35,188 +27,224 @@
       </el-card>
     </div>
 
-    <!-- 颜色自定义 -->
-    <div class="lighting-section" v-if="showColorPicker">
-      <el-card class="lighting-card">
-        <template #header>
-          <div class="card-header">
-            <i class="el-icon-brush"></i>
-            <span>颜色设置</span>
-          </div>
-        </template>
-
-        <div class="color-settings">
-          <div class="color-zone" v-for="(zone, index) in colorZones" :key="index">
-            <div class="zone-label">{{ zone.label }}</div>
-            <el-color-picker
-              v-model="zone.color"
-              show-alpha
-              @change="updateZoneColor(index)"
-            />
-            <el-slider
-              v-model="zone.brightness"
-              :min="0"
-              :max="100"
-              @change="updateZoneBrightness(index)"
-            />
-          </div>
-        </div>
-      </el-card>
-    </div>
-
-    <!-- 效果参数设置 -->
-    <div class="lighting-section" v-if="showEffectParams">
+    <!-- 灯光设置 -->
+    <div class="lighting-section">
       <el-card class="lighting-card">
         <template #header>
           <div class="card-header">
             <i class="el-icon-setting"></i>
-            <span>效果参数</span>
+            <span>灯光设置</span>
           </div>
         </template>
 
-        <div class="effect-params">
-          <div class="param-item">
-            <span class="param-label">速度：</span>
-            <el-slider
-              v-model="effectSpeed"
-              :min="1"
-              :max="10"
-              :step="1"
-              show-stops
-              @change="updateEffectSpeed"
-            />
-          </div>
-
-          <div class="param-item">
-            <span class="param-label">方向：</span>
-            <el-radio-group v-model="effectDirection" @change="updateEffectDirection">
-              <el-radio-button label="left">向左</el-radio-button>
-              <el-radio-button label="right">向右</el-radio-button>
-              <el-radio-button label="center">中心扩散</el-radio-button>
-              <el-radio-button label="random">随机</el-radio-button>
-            </el-radio-group>
-          </div>
-
-          <div class="param-item" v-if="currentMode === 'reactive'">
-            <span class="param-label">触发灵敏度：</span>
-            <el-slider
-              v-model="reactiveSensitivity"
-              :min="1"
-              :max="10"
-              @change="updateReactiveSensitivity"
-            />
-          </div>
-        </div>
-      </el-card>
-    </div>
-
-    <!-- 按键自定义 -->
-    <div class="lighting-section" v-if="showKeyCustomization">
-      <el-card class="lighting-card">
-        <template #header>
-          <div class="card-header">
-            <i class="el-icon-key"></i>
-            <span>按键自定义</span>
-          </div>
-        </template>
-
-        <div class="key-customization">
-          <div class="key-grid">
-            <div 
-              v-for="key in sampleKeys"
-              :key="key.code"
-              class="key-item"
-              :class="{ 'selected': selectedKey === key.code }"
-              @click="selectKey(key.code)"
-              :style="{
-                backgroundColor: getKeyColor(key.code),
-                boxShadow: `0 0 10px ${getKeyColor(key.code)}`
-              }"
-            >
-              {{ key.label }}
+        <div class="lighting-settings">
+          <!-- 颜色设置 -->
+          <div class="setting-item">
+            <div class="setting-label">
+              <i class="el-icon-brush"></i>
+              <span>颜色</span>
             </div>
-          </div>
-
-          <div class="key-color-control" v-if="selectedKey">
-            <el-color-picker
-              v-model="customKeyColors[selectedKey]"
-              show-alpha
-              @change="updateKeyColor"
+            <el-color-picker 
+              v-model="globalColor" 
+              @change="handleColorChange"
+              popper-class="color-picker-popper"
             />
-            <el-button 
-              type="danger" 
-              size="small" 
-              @click="resetKeyColor"
-              style="margin-left: 10px;"
-            >
-              重置
-            </el-button>
+          </div>
+          
+          <!-- 亮度设置 -->
+          <div class="setting-item">
+            <div class="setting-label">
+              <i class="el-icon-sunny"></i>
+              <span>亮度</span>
+              <span class="value-label">{{ globalBrightness }}%</span>
+            </div>
+            <el-slider 
+              v-model="globalBrightness" 
+              :min="0" 
+              :max="100" 
+              @input="updateLightingSettings"
+              class="setting-slider"
+            />
+          </div>
+          
+          <!-- 速度设置 - 修改为1-100范围 -->
+          <div class="setting-item">
+            <div class="setting-label">
+              <i class="el-icon-time"></i>
+              <span>速度</span>
+              <span class="value-label">{{ effectSpeed }}</span>
+            </div>
+            <el-slider 
+              v-model="effectSpeed" 
+              :min="1" 
+              :max="100" 
+              :step="1" 
+              @input="updateLightingSettings"
+              class="setting-slider"
+            />
           </div>
         </div>
       </el-card>
-    </div>
-
-    <!-- 保存/重置 -->
-    <div class="lighting-actions">
-      <el-button type="primary" @click="saveLightingSettings">
-        <i class="el-icon-check"></i> 应用设置
-      </el-button>
-      <el-button @click="resetLightingSettings">
-        <i class="el-icon-refresh-left"></i> 恢复默认
-      </el-button>
     </div>
   </div>
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
-import { useKeyboardStore } from '@/stores/keyboardStore'
+import useUserStore from '@/stores/useUserStore'
 
-const keyboard = useKeyboardStore()
+const useUserstore = useUserStore()
 
-// 灯光模式
 const lightingModes = [
-  { value: 'static', label: '静态', icon: 'el-icon-turn-off' },
-  { value: 'breathing', label: '呼吸', icon: 'el-icon-wind-power' },
-  { value: 'wave', label: '波浪', icon: 'el-icon-data-line' },
-  { value: 'reactive', label: '反应', icon: 'el-icon-lightning' },
-  { value: 'rainbow', label: '彩虹', icon: 'el-icon-cloudy' },
-  { value: 'ripple', label: '涟漪', icon: 'el-icon-watermelon' },
-  { value: 'stars', label: '星空', icon: 'el-icon-star' },
-  { value: 'custom', label: '自定义', icon: 'el-icon-edit' }
+  { value: 'off', label: '关闭模式', icon: 'el-icon-switch-button', data: 0x0000 },
+  { value: 'static', label: '单色静态', icon: 'el-icon-turn-off', data: 0x0002 },
+  { value: 'gradient', label: '纵向彩色渐变', icon: 'el-icon-data-analysis', data: 0x0004 },
+  { value: 'breathing1', label: '呼吸模式一', icon: 'el-icon-wind-power', data: 0x0006 },
+  { value: 'breathing2', label: '呼吸模式二', icon: 'el-icon-wind-power', data: 0x001A },
+  { value: 'rainbow1', label: '色彩条带滚动模式一', icon: 'el-icon-s-data', data: 0x0007 },
+  { value: 'rainbow2', label: '色彩条带滚动模式二', icon: 'el-icon-s-data', data: 0x0009 },
+  { value: 'colorcycle', label: '色彩循环', icon: 'el-icon-refresh', data: 0x000D },
+  { value: 'marquee1', label: '跑马灯模式一', icon: 'el-icon-video-play', data: 0x000E },
+  { value: 'marquee2', label: '跑马灯模式二', icon: 'el-icon-video-play', data: 0x000F },
+  { value: 'marquee3', label: '跑马灯模式三', icon: 'el-icon-video-play', data: 0x0011 },
+  { value: 'spiral', label: '螺旋', icon: 'el-icon-s-marketing', data: 0x0017 },
+  { value: 'heatmap', label: '按键热图', icon: 'el-icon-position', data: 0x001D },
+  { value: 'raindrop', label: '雨滴', icon: 'el-icon-water-drop', data: 0x001E },
+  { value: 'keyripple', label: '按键涟漪', icon: 'el-icon-watermelon', data: 0x0026 },
+  { value: 'keysplash', label: '按键色彩飞溅', icon: 'el-icon-picture', data: 0x0028 },
 ]
 
+// 当前选择的灯光模式
 const currentMode = ref('static')
-const showColorPicker = computed(() => ['static', 'breathing', 'custom'].includes(currentMode.value))
-const showEffectParams = computed(() => !['static', 'custom'].includes(currentMode.value))
-const showKeyCustomization = computed(() => currentMode.value === 'custom')
 
-// 颜色分区设置
-const colorZones = ref([
-  { label: '主键区', color: '#FF0000', brightness: 80 },
-  { label: '功能键区', color: '#00FF00', brightness: 60 },
-  { label: '数字键区', color: '#0000FF', brightness: 70 },
-  { label: '边缘灯带', color: '#FFFFFF', brightness: 50 }
-])
+// 灯光设置选项
+const globalColor = ref('#FFFFFF')
+const globalBrightness = ref(80)
+// 速度范围改为1-100
+const effectSpeed = ref(50) // 默认值设为50
 
-// 效果参数
-const effectSpeed = ref(5)
-const effectDirection = ref('right')
-const reactiveSensitivity = ref(7)
+// 新增：色相和饱和度
+const hue = ref(0)        // 0-255
+const saturation = ref(255) // 0-255
 
-// 按键自定义
-const sampleKeys = [
-  { code: 'KeyQ', label: 'Q' }, { code: 'KeyW', label: 'W' }, { code: 'KeyE', label: 'E' },
-  { code: 'KeyA', label: 'A' }, { code: 'KeyS', label: 'S' }, { code: 'KeyD', label: 'D' }
-]
-const selectedKey = ref(null)
-const customKeyColors = ref({})
+// RGB版本和最大亮度
+const rgbVersion = ref(0)
+const maxBrightness = ref(255) // 默认最大值
 
 // 初始化
 onMounted(() => {
   loadLightingSettings()
+  fetchRGBInfo()
+  fetchCurrentSettings()
 })
+
+// 获取RGB信息
+const fetchRGBInfo = async () => {
+  if (!useUserstore.hidDevice || !useUserstore.hidDevice.opened) {
+    return
+  }
+
+  try {
+    const command = new Uint8Array(32)
+    command.fill(0)
+    command[0] = 0x08
+    command[1] = 0x40
+
+    await useUserstore.hidDevice.sendReport(0x0, command)
+    
+    // 等待响应
+    const response = await waitForDeviceResponse(1000)
+    
+    if (response && response.length >= 4) {
+      // 解析RGB版本和最大亮度
+      rgbVersion.value = (response[3] << 8) | response[2]
+      maxBrightness.value = response[4] || 255
+      console.log(`RGB版本: ${rgbVersion.value}, 最大亮度: ${maxBrightness.value}`)
+    }
+  } catch (error) {
+    console.error('获取RGB信息失败:', error)
+  }
+}
+
+// 获取当前灯光设置
+const fetchCurrentSettings = async () => {
+  try {
+    const command = new Uint8Array(32)
+    command.fill(0)
+    command[0] = 0x08
+    command[1] = 0x41
+
+    await useUserstore.hidDevice.sendReport(0x0, command)
+    
+    // 等待响应
+    const response = await waitForDeviceResponse(1000)
+    
+    if (response && response.length >= 8) {
+      // 解析当前设置
+      const mode = (response[3] << 8) | response[2]
+      const matchedMode = lightingModes.find(m => m.data === mode)
+      if (matchedMode) {
+        currentMode.value = matchedMode.value
+      }
+      
+      // 速度 (0-255 -> 1-100)
+      // 修改映射公式：0-255 线性映射到 1-100
+      effectSpeed.value = Math.round((response[4] / 255) * 99) + 1
+
+      hue.value = response[5]
+      saturation.value = response[6]
+      
+      // 亮度 (0-255 -> 0-100%)
+      globalBrightness.value = Math.round((response[7] / 255) * 100) || 80
+      
+      // 更新颜色选择器显示
+      updateColorPicker()
+    }
+  } catch (error) {
+    console.error('获取当前设置失败:', error)
+  }
+}
+
+const updateColorPicker = () => {
+  // 将HSV转换为十六进制颜色
+  globalColor.value = hsvToHex(
+    (hue.value / 255) * 360, 
+    (saturation.value / 255) * 100, 
+    100 // 固定亮度为100%，实际亮度由独立滑块控制
+  )
+}
+
+// 颜色选择器变化时更新色相和饱和度
+const handleColorChange = (color) => {
+  const rgb = hexToRgb(color)
+  if (rgb) {
+    const hsv = rgbToHsv255(rgb.r, rgb.g, rgb.b);
+    hue.value = hsv.h;
+    saturation.value = hsv.s;
+    
+    // 立即更新设备设置
+    updateLightingSettings()
+  }
+}
+
+// 等待设备响应
+const waitForDeviceResponse = (timeout) => {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      reject(new Error('设备响应超时'))
+      useUserstore.hidDevice.removeEventListener('inputreport', handler)
+    }, timeout)
+
+    const handler = (event) => {
+      clearTimeout(timer)
+      useUserstore.hidDevice.removeEventListener('inputreport', handler)
+      resolve(new Uint8Array(event.data.buffer))
+    }
+
+    useUserstore.hidDevice.addEventListener('inputreport', handler)
+  })
+}
 
 // 加载设置
 const loadLightingSettings = () => {
@@ -225,148 +253,194 @@ const loadLightingSettings = () => {
     try {
       const settings = JSON.parse(saved)
       currentMode.value = settings.mode || 'static'
-      colorZones.value = settings.zones || colorZones.value
-      effectSpeed.value = settings.speed || 5
-      effectDirection.value = settings.direction || 'right'
-      reactiveSensitivity.value = settings.sensitivity || 7
-      customKeyColors.value = settings.customColors || {}
+      globalColor.value = settings.color || '#FFFFFF'
+      globalBrightness.value = settings.brightness || 80
+      effectSpeed.value = settings.speed || 50 // 默认值设为50
     } catch (e) {
       console.error('加载灯光设置失败', e)
     }
   }
 }
 
-// 保存设置
-const saveLightingSettings = () => {
+// 更新设置（实时）并发送到设备
+const updateLightingSettings = async () => {
   const settings = {
     mode: currentMode.value,
-    zones: colorZones.value,
+    color: globalColor.value,
+    brightness: globalBrightness.value,
     speed: effectSpeed.value,
-    direction: effectDirection.value,
-    sensitivity: reactiveSensitivity.value,
-    customColors: customKeyColors.value
+    hue: hue.value,
+    saturation: saturation.value
   }
   
+  // 保存到本地存储
   localStorage.setItem('keyboardLighting', JSON.stringify(settings))
-  keyboard.rgbEffects = true
-  ElMessage.success('灯光设置已应用')
-}
-
-// 重置设置
-const resetLightingSettings = () => {
-  currentMode.value = 'static'
-  colorZones.value = [
-    { label: '主键区', color: '#FF0000', brightness: 80 },
-    { label: '功能键区', color: '#00FF00', brightness: 60 },
-    { label: '数字键区', color: '#0000FF', brightness: 70 },
-    { label: '边缘灯带', color: '#FFFFFF', brightness: 50 }
-  ]
-  effectSpeed.value = 5
-  effectDirection.value = 'right'
-  reactiveSensitivity.value = 7
-  customKeyColors.value = {}
-  selectedKey.value = null
   
-  ElMessage.success('已恢复默认灯光设置')
+  // 发送到设备
+  await sendLightingCommand()
 }
 
-// 模式预览样式
-const getModePreviewStyle = (mode) => {
-  const styles = {
-    static: { background: 'linear-gradient(135deg, #FF0000, #0000FF)' },
-    breathing: { background: 'linear-gradient(135deg, #FF0000, #00FF00, #0000FF)', animation: 'pulse 2s infinite' },
-    wave: { background: 'linear-gradient(90deg, #FF0000, #00FF00, #0000FF)' },
-    reactive: { background: 'radial-gradient(circle, #FF0000, #000000)' },
-    rainbow: { background: 'linear-gradient(90deg, red, orange, yellow, green, blue, indigo, violet)' },
-    ripple: { background: 'radial-gradient(circle, #00FFFF, #000000)' },
-    stars: { background: 'linear-gradient(to bottom, #000000, #000033)', position: 'relative' },
-    custom: { background: 'linear-gradient(135deg, #FF00FF, #FFFF00)' }
-  }
-  return styles[mode] || {}
-}
+// 发送灯光控制命令
+const sendLightingCommand = async () => {
+  try {
+    const command = new Uint8Array(32)
+    command.fill(0)
+    
+    // 命令头 - 必须为 07 41
+    command[0] = 0x07
+    command[1] = 0x41
+    
+    // 当前模式
+    const currentModeData = lightingModes.find(m => m.value === currentMode.value)?.data || 0
+    command[2] = currentModeData & 0xFF         // 模式低字节
+    command[3] = (currentModeData >> 8) & 0xFF   // 模式高字节
+    
+    // 速度 (1-100 -> 0-255)
+    // 修改映射公式：1-100 线性映射到 0-255
+    command[4] = Math.round((effectSpeed.value - 1) * (255 / 99))
+    
+    // HSV值
+    command[5] = hue.value       // 色相 (0-255)
+    command[6] = saturation.value // 饱和度 (0-255)
+    
+    // 亮度 (0-100% -> 0-255)
+    command[7] = Math.round((globalBrightness.value / 100) * 255)
+    
+    // 后面字节保持为0
+    for (let i = 8; i < 32; i++) {
+      command[i] = 0x00
+    }
 
-// 按键颜色
-const getKeyColor = (keyCode) => {
-  return customKeyColors.value[keyCode] || '#333333'
-}
-
-// 选择按键
-const selectKey = (keyCode) => {
-  selectedKey.value = keyCode
-  if (!customKeyColors.value[keyCode]) {
-    customKeyColors.value[keyCode] = '#FFFFFF'
-  }
-}
-
-// 更新按键颜色
-const updateKeyColor = () => {
-  if (selectedKey.value) {
-    // 实际更新键盘灯光
-    console.log(`更新按键 ${selectedKey.value} 颜色为 ${customKeyColors.value[selectedKey.value]}`)
-  }
-}
-
-// 重置按键颜色
-const resetKeyColor = () => {
-  if (selectedKey.value) {
-    delete customKeyColors.value[selectedKey.value]
-    selectedKey.value = null
+    console.log('发送灯光命令:');
+    console.log(`模式: ${currentMode.value} (${currentModeData.toString(16)})`);
+    console.log(`速度: ${effectSpeed.value} -> ${command[4]}`);
+    console.log(`色相: ${hue.value}, 饱和度: ${saturation.value}`);
+    console.log(`亮度: ${globalBrightness.value}% -> ${command[7]}`);
+    
+    // 发送命令
+    await useUserstore.hidDevice.sendReport(0x0, command)
+    console.log('灯光设置已发送:', Array.from(command).map(b => b.toString(16).padStart(2, '0')).join(' '))
+  } catch (error) {
+    console.error('发送灯光设置失败:', error)
+    ElMessage.error(`发送灯光设置失败: ${error.message}`)
   }
 }
 
 // 模式变更
 const changeLightingMode = (mode) => {
   currentMode.value = mode
-  // 实际切换键盘灯光模式
-  console.log('切换灯光模式:', mode)
+  updateLightingSettings()
 }
 
-// 更新分区颜色
-const updateZoneColor = (index) => {
-  console.log(`更新分区 ${colorZones.value[index].label} 颜色为 ${colorZones.value[index].color}`)
+const rgbToHsv255 = (r, g, b) => {
+  r /= 255;
+  g /= 255;
+  b /= 255;
+  
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const delta = max - min;
+  
+  let h = 0;
+  let s = 0;
+  const v = max * 255; // 值在0-255范围
+  
+  if (delta !== 0) {
+    s = delta / max;
+    
+    if (max === r) {
+      h = (g - b) / delta;
+    } else if (max === g) {
+      h = 2 + (b - r) / delta;
+    } else {
+      h = 4 + (r - g) / delta;
+    }
+    
+    h *= 60;
+    if (h < 0) h += 360;
+  }
+  
+  return {
+    h: Math.round(h * (255 / 360)), // 映射到0-255范围
+    s: Math.round(s * 255),         // 映射到0-255范围
+    v: Math.round(v)                 // 已经是0-255范围
+  };
 }
 
-// 更新分区亮度
-const updateZoneBrightness = (index) => {
-  console.log(`更新分区 ${colorZones.value[index].label} 亮度为 ${colorZones.value[index].brightness}%`)
+// 模式预览样式
+const getModePreviewStyle = (mode) => {
+  const styles = {
+    off: { background: '#000000', border: '1px solid #606266' },
+    static: { background: globalColor.value },
+    gradient: { background: 'linear-gradient(135deg, #FF0000, #00FF00, #0000FF)' },
+    breathing1: { background: 'linear-gradient(135deg, #FF0000, #00FF00, #0000FF)', animation: 'pulse 2s infinite' },
+    breathing2: { background: 'linear-gradient(135deg, #FFFF00, #FF00FF, #00FFFF)', animation: 'pulse 3s infinite' },
+    rainbow1: { background: 'linear-gradient(90deg, red, orange, yellow, green, blue, indigo, violet)' },
+    rainbow2: { background: 'linear-gradient(135deg, #FF5722, #9C27B0, #2196F3)' },
+    colorcycle: { background: 'conic-gradient(red, yellow, lime, aqua, blue, magenta, red)', animation: 'rotation 5s infinite linear' },
+    marquee1: { background: 'linear-gradient(90deg, #FF0000 0%, #0000FF 50%, #FF0000 100%)' },
+    marquee2: { background: 'linear-gradient(90deg, #00FF00 0%, #FFFF00 50%, #00FF00 100%)' },
+    marquee3: { background: 'linear-gradient(90deg, #FFFFFF 0%, #FF00FF 50%, #FFFFFF 100%)' },
+    spiral: { background: 'radial-gradient(circle, #FF0000, #00FF00, #0000FF, #000000)' },
+    heatmap: { background: 'radial-gradient(ellipse at center, #ff0000, #000000)' },
+    raindrop: { background: 'linear-gradient(to bottom, #000000, #000033, #0000FF)' },
+    keyripple: { background: 'radial-gradient(circle, #00FFFF, #000000)' },
+    keysplash: { background: 'conic-gradient(#FF0000, #FFFF00, #00FF00, #00FFFF, #0000FF, #FF00FF, #FF0000)' },
+  }
+  
+  return styles[mode] || {
+    background: globalColor.value,
+    animation: mode.includes('breathing') ? 'pulse 2s infinite' : 'none'
+  }
 }
 
-// 更新效果速度
-const updateEffectSpeed = () => {
-  console.log('更新效果速度:', effectSpeed.value)
+// 工具函数：十六进制颜色转RGB
+const hexToRgb = (hex) => {
+  const result = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex)
+  return result ? {
+    r: parseInt(result[1], 16),
+    g: parseInt(result[2], 16),
+    b: parseInt(result[3], 16)
+  } : null
 }
 
-// 更新效果方向
-const updateEffectDirection = () => {
-  console.log('更新效果方向:', effectDirection.value)
-}
-
-// 更新反应灵敏度
-const updateReactiveSensitivity = () => {
-  console.log('更新反应灵敏度:', reactiveSensitivity.value)
+// 工具函数：HSV转十六进制
+const hsvToHex = (h, s, v) => {
+  // h: 0-255, s: 0-255, v: 0-255
+  h = (h / 255) * 360; // 转换为0-360度
+  s = s / 255;         // 转换为0-1
+  v = v / 255;         // 转换为0-1
+  
+  let r, g, b;
+  const i = Math.floor(h / 60) % 6;
+  const f = (h / 60) - i;
+  const p = v * (1 - s);
+  const q = v * (1 - f * s);
+  const t = v * (1 - (1 - f) * s);
+  
+  switch (i) {
+    case 0: r = v; g = t; b = p; break;
+    case 1: r = q; g = v; b = p; break;
+    case 2: r = p; g = v; b = t; break;
+    case 3: r = p; g = q; b = v; break;
+    case 4: r = t; g = p; b = v; break;
+    case 5: r = v; g = p; b = q; break;
+  }
+  
+  const toHex = (c) => {
+    const hex = Math.round(c * 255).toString(16).padStart(2, '0');
+    return hex;
+  }
+  
+  return `#${toHex(r)}${toHex(g)}${toHex(b)}`;
 }
 </script>
 
 <style scoped>
+/* 保持原有的样式不变 */
 .lighting-container {
-  max-width: 1200px;
   margin: 0 auto;
-  padding: 20px;
-}
-
-.lighting-header {
-  margin-bottom: 20px;
-}
-
-.lighting-header h2 {
-  display: flex;
-  align-items: center;
-  color: #303133;
-}
-
-.lighting-header i {
-  margin-right: 10px;
-  font-size: 24px;
+  padding: 10px;
 }
 
 .lighting-section {
@@ -436,92 +510,54 @@ const updateReactiveSensitivity = () => {
 .mode-icon {
   font-size: 30px;
   color: white;
+  text-shadow: 0 0 3px rgba(0, 0, 0, 0.5);
 }
 
 .mode-name {
   font-size: 14px;
   text-align: center;
-}
-
-/* 颜色设置 */
-.color-settings {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
-  gap: 20px;
-}
-
-.color-zone {
+  height: 32px;
   display: flex;
-  flex-direction: column;
-  gap: 10px;
+  align-items: center;
 }
 
-.zone-label {
+/* 灯光设置 */
+.lighting-settings {
+  display: flex;
+  grid-template-columns: 1fr;
+  gap: 24px;
+  padding: 15px 20px;
+}
+
+.setting-item {
+  display: grid;
+  width: 30%;
+  grid-template-columns: 120px 1fr;
+  gap: 15px;
+  align-items: center;
+}
+
+.setting-label {
+  display: flex;
+  align-items: center;
   font-size: 14px;
   color: #606266;
 }
 
-/* 按键自定义 */
-.key-grid {
-  display: grid;
-  grid-template-columns: repeat(6, 50px);
-  gap: 10px;
-  margin-bottom: 20px;
+.setting-label i {
+  margin-right: 8px;
+  font-size: 18px;
 }
 
-.key-item {
-  width: 50px;
-  height: 50px;
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  border-radius: 5px;
-  cursor: pointer;
-  transition: all 0.2s;
-  color: white;
-  font-weight: bold;
-  background-color: #333;
+.setting-label .value-label {
+  margin-left: auto;
+  min-width: 45px;
+  text-align: right;
 }
 
-.key-item:hover {
-  transform: scale(1.1);
+.setting-slider {
+  width: 95%;
 }
-
-.key-item.selected {
-  transform: scale(1.1);
-  box-shadow: 0 0 15px #409EFF;
-}
-
-.key-color-control {
-  display: flex;
-  align-items: center;
-}
-
-/* 效果参数 */
-.effect-params {
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-}
-
-.param-item {
-  display: flex;
-  align-items: center;
-}
-
-.param-label {
-  min-width: 100px;
-  color: #606266;
-}
-
-/* 操作按钮 */
-.lighting-actions {
-  display: flex;
-  justify-content: center;
-  gap: 20px;
-  margin-top: 30px;
-}
-
 /* 动画效果 */
 @keyframes pulse {
   0% { opacity: 0.5; }
@@ -529,17 +565,37 @@ const updateReactiveSensitivity = () => {
   100% { opacity: 0.5; }
 }
 
+@keyframes rotation {
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+}
+
 @media (max-width: 768px) {
   .lighting-mode-grid {
     grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
   }
   
-  .color-settings {
+  .setting-item {
     grid-template-columns: 1fr;
+    gap: 8px;
   }
   
-  .key-grid {
-    grid-template-columns: repeat(3, 50px);
+  .setting-label {
+    justify-content: space-between;
   }
+  
+  .setting-slider {
+    width: 100%;
+  }
+  
+  .lighting-actions {
+    flex-direction: column;
+    gap: 10px;
+  }
+}
+
+/* 自定义颜色选择器样式 */
+:deep(.color-picker-popper .el-color-dropdown__btns) {
+  display: none !important;
 }
 </style>
