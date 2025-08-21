@@ -8,7 +8,7 @@
           @click="currentMacro = n-1"
           :class="['tab', { active: currentMacro === n-1 }]"
         >
-          宏 {{ n }}
+          宏 {{ n-1 }}
         </div>
       </div>
     </div>
