@@ -101,9 +101,7 @@ const pressedKeys = ref(new Set());
 const keyboardLayout = ref([]);
 const tier = ref(0);
 const maxtier = ref(0); 
-const keymapData = ref(new Uint8Array(0));
 const chunkSize = 28;
-// const totalKeyBytes = ref(0);
 
 const displayKeyboardLayout = ref([]);
 const baseKeyWidth_under = 43;
@@ -119,6 +117,8 @@ watch(currentDisplayLayout, () => {
 
 // 切换显示键盘的键（下面）- 选择/取消选择键码
 const toggleKeyForRemap = (key) => {
+  console.log(key.rawValue);
+  
   if (key.type === 'key') {
     // 如果点击的是已选中的键，则取消选择
     if (selectedKeyForRemap.value && 
@@ -234,11 +234,6 @@ const remapKey = async () => {
   
   if (!selectedKeyForRemap.value) {
     ElMessage.warning('请在下方键盘中选择一个新键值');
-    return;
-  }
-  
-  if (!useUserstore.hidDevice || !useUserstore.hidDevice.opened) {
-    ElMessage.warning('设备未连接，无法发送改键指令');
     return;
   }
   

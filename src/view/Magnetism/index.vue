@@ -178,7 +178,7 @@ RT模式:代表顶部死区
         <div class="selection1">
           <div class="switchselect">
             <span>RT模式</span>
-            <el-switch v-model="enableRT" active-color="#13ce66" inactive-color="#ff4949" />
+            <el-switch v-model="enableRT" @change="handleRTModeChange" active-color="#13ce66" inactive-color="#ff4949" />
           </div>
           <h3>死区设置(单位:mm)</h3>
           <pre>
@@ -394,6 +394,62 @@ watch(enableRT, (newVal) => {
   });
 });
 
+const handleRTModeChange = (newVal) => {
+  // 设置标志位，表示这是开关触发的更新
+  isSettingFromKey.value = true;
+  setTimeout(() => {
+    isSettingFromKey.value = false;
+  }, 10);
+  // 获取所有选中的按键
+  const selectedKeys = [];
+  keyboardLayout.value.forEach(row => {
+    row.forEach(key => {
+      if (key.type === 'key' && key.selected) {
+        selectedKeys.push(key);
+      }
+    });
+  });
+  
+  if (selectedKeys.length === 0) {
+    ElMessage.warning('请至少选择一个按键');
+    return;
+  }
+  
+  // 更新所有选中按键的RT模式和相关参数
+  selectedKeys.forEach(key => {
+    const keyCode = key.code;
+    const adParam = adParams.value[keyCode];
+    
+    if (adParam) {
+      // 更新RT模式
+      adParam.rtmode = newVal ? 1 : 0;
+      
+      // 同时更新所有相关参数
+      if (newVal) {
+        // RT模式默认值
+        adParam.norm_press_distance = triggerDistance.value;
+        adParam.SEN_PRESS = pressSensitivity.value;
+        adParam.SEN_RETURN = returnSensitivity.value;
+        adParam.dead_zone_bottom = deadZoneBottom.value;
+      } else {
+        // 非RT模式默认值
+        adParam.norm_press_distance = triggerDistance.value;
+        adParam.dead_zone_bottom = deadZoneBottom.value;
+      }
+      
+      useUserstore.updateAdParam(keyCode, adParam);
+    }
+  });
+  
+  // 重置标志位
+  nextTick(() => {
+    // 更新UI状态
+    keyboardLayout.value = [...keyboardLayout.value];
+    
+    // 重置标志位
+    isSettingFromKey.value = false;
+  });
+};
 
 const changeactiveTab = (tab) => {
   activeTab.value = tab;
@@ -1295,6 +1351,7 @@ const isCalibrated = (key) => {
     height: 100px;
   }
   label{
+    width: 100px;
     margin-top: 30px;
     margin-left: 20px;
   }
