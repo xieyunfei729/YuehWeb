@@ -37,7 +37,7 @@
     <div class="main-container">
       <div class="editor-container">
         <div class="section-title">
-          <span>宏 {{ currentMacro + 1 }} 步骤列表</span>
+          <span>宏 {{ currentMacro  }} 步骤列表</span>
           <button class="btn btn-primary" @click="addStep">
             <i class="fas fa-plus"></i> 添加步骤
           </button>
@@ -115,7 +115,7 @@
       
       <div class="preview-container">
         <div class="section-title">
-          <span>宏 {{ currentMacro + 1 }} 预览</span>
+          <span>宏 {{ currentMacro }} 预览</span>
         </div>
         <div class="preview-content">
           <p>步骤总数: <strong>{{ macros[currentMacro].steps.length }}</strong>步</p>
@@ -216,7 +216,6 @@ const chunkSize = 28;
 const currentMacro = ref(0);
 const recording = ref(false);
 const showKeyboardPopup = ref(false);
-const activeKeys = ref([]);
 const currentStepForKeys = ref(null);
 
 const currentDisplayLayout = ref('main');
@@ -377,13 +376,6 @@ const restoreSelection = (prevSelectedValues) => {
   }
 };
 
-const isKeySelected = (key) => {
-  return selectedKeys.value.some(
-    selectedKey => selectedKey.matrix.join(',') === key.matrix.join(',')
-  );
-};
-
-
 // 方法
 const addStep = () => {
   macros[currentMacro.value].steps.push({
@@ -508,10 +500,6 @@ const saveMacro = async () => {
   
   // 将数据转换为Uint8Array
   const allBytes = new Uint8Array(allMacrosData);
-  
-  // 调试输出
-  console.log("所有宏数据:", Array.from(allBytes).map(b => b.toString(16).padStart(2, '0')).join(' '));
-  
   if (allBytes.length === 0) {
     ElMessage.warning('没有宏数据需要保存');
     return;
@@ -537,9 +525,6 @@ const saveMacro = async () => {
     if (currentChunkSize < chunkSize) {
       command.fill(0, 4 + currentChunkSize, 32);
     }
-    
-    console.log(`发送命令 [偏移=${offset}, 长度=${chunkSize}]:`, Array.from(command).join(','));
-    
     try {
       await useUserstore.hidDevice.sendReport(0x0, command);
       const response = await waitForDeviceResponse(2000);
