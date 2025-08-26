@@ -69,6 +69,12 @@
                 </div>
               </template>
 
+              <template v-else-if="activeTab === 'socd'">
+                <div  class="calibration-params">
+                  <div class="key-value">{{ key.values[tier] }}</div>
+                  <div v-if="socdStatus[key.code]" class="dks-indicator">SOCD</div>
+                </div>
+              </template>
               <template v-else>
                 <div class="key-value">{{ key.values[tier] }}</div>
               </template>
@@ -212,86 +218,100 @@
             </div>
           </div>
         </div>
-
         <div v-if="activeTab === 'dks'">
-            <div class="switch-content">
-              <!-- 左侧 -->
-              
-
-
-<div class="left-cavnos">
-  <div class="dks-matrix-container">
-    <!-- 属性标签 -->
-    <div class="property-labels">
-        <div v-for="(key, index) in selectedKey" :key="'row-'+index" class="row-label" :class="{ 'active': activeLeftIndex === index }" @click="selectLeftCell(index)">
-            <span v-if="key.value" class="dropped-key" @dblclick="removeSelectedKey(index)">{{ key.value }}</span>
-            <span v-else class="drop-zone" 
-                  @drop="onDrop($event, index)" 
-                  @dragover="allowDrop"
-                  @dragenter="onDragEnter($event)"
-                  @dragleave="onDragLeave($event)">
-
-            </span>
-        </div>
-    </div>
-    
-    <!-- 矩阵主体 -->
-    <div class="matrix-grid">
-      <!-- 行标签 -->
-      <div class="row-labels">
-        <div class="property-label">↓ 0.4mm</div>
-        <div class="property-label">↓ 2.9mm</div>
-        <div class="property-label">↑ 2.9mm</div>
-        <div class="property-label">↑ 0.4mm</div>
-      </div>
-      
-      <!-- 矩阵单元格 -->
-      <div class="matrix-cells">
-        <div v-for="(row, rowIndex) in 4" :key="'row-'+rowIndex" class="matrix-row">
-          <div 
-            v-for="(col, colIndex) in 4" 
-            :key="'cell-'+rowIndex+'-'+colIndex"
-            :class="['matrix-cell', { active: matrixData[rowIndex][colIndex] }]"
-            @dblclick="toggleCell(rowIndex, colIndex)"
-            @mouseenter="drawVerticalLine(rowIndex, colIndex)"
-            @mousedown="startDrawing(rowIndex, colIndex)"
-          >
-            <div class="cell-circle"></div>
+          <div class="switch-content">
+            <div class="left-cavnos">
+              <div class="dks-matrix-container">
+                <div class="concave-matrix-container">
+                  <div class="bgpage"></div>
+                  <svg class="concave-lines-layer" ref="concaveLinesLayer">
+                    <line 
+                      v-for="(line, index) in concaveLines" 
+                      :key="'cline-'+index"
+                      :x1="line.x1" 
+                      :y1="line.y1" 
+                      :x2="line.x2" 
+                      :y2="line.y2"
+                      :class="'line-color-' + line.colorIndex"
+                      stroke-linecap="round"
+                    />
+                  </svg>
+                  <div class="concave-points-container">
+                    <div 
+                      :class="['concave-point', 'point-top-left', { 'active': isPointActive(0) }]"
+                      @mousedown="startConcaveDrawing($event, 0)"
+                      @drop="onConcaveDrop($event, 0)"
+                      @dragover.prevent
+                    >
+                      <div class="point-circle" :style="{ backgroundColor: getCircleColor(0) }">
+                        <div v-if="selectedKey[0].value" class="key-value-display">
+                          {{ selectedKey[0].value }}
+                        </div>
+                        <div v-if="selectedKey[0].value" class="remove-btn" @click.stop="removeSelectedKey(0)">
+                          ×
+                        </div>
+                      </div>
+                      <div class="point-label" style="margin-top: -30px; margin-left: -90px;">↓ 0.4mm</div>
+                    </div>
+                    <div 
+                      :class="['concave-point', 'point-bottom-left', { 'active': isPointActive(1) }]"
+                      @mousedown="startConcaveDrawing($event, 1)"
+                      @drop="onConcaveDrop($event, 1)"
+                      @dragover.prevent
+                    >
+                      <div class="point-circle" :style="{ backgroundColor: getCircleColor(1) }">
+                        <div v-if="selectedKey[1].value" class="key-value-display">
+                          {{ selectedKey[1].value }}
+                        </div>
+                        <div v-if="selectedKey[1].value" class="remove-btn" @click.stop="removeSelectedKey(1)">
+                          ×
+                        </div>
+                      </div>
+                      <div class="point-label" style="margin-top: -30px; margin-left: -90px;">↓ 2.9mm</div>
+                    </div>
+                    <div 
+                      :class="['concave-point', 'point-bottom-right', { 'active': isPointActive(2) }]"
+                      @mousedown="startConcaveDrawing($event, 2)"
+                      @drop="onConcaveDrop($event, 2)"
+                      @dragover.prevent
+                    >
+                      <div class="point-circle" :style="{ backgroundColor: getCircleColor(2) }">
+                        <div v-if="selectedKey[2].value" class="key-value-display">
+                          {{ selectedKey[2].value }}
+                        </div>
+                        <div v-if="selectedKey[2].value" class="remove-btn" @click.stop="removeSelectedKey(2)">
+                          ×
+                        </div>
+                      </div>
+                      <div class="point-label" style="margin-top: -30px; margin-left: 100px;">↑ 2.9mm</div>
+                    </div>
+                    
+                    <!-- 右上点 (4) -->
+                    <div 
+                      :class="['concave-point', 'point-top-right', { 'active': isPointActive(3) }]"
+                      @mousedown="startConcaveDrawing($event, 3)"
+                      @drop="onConcaveDrop($event, 3)"
+                      @dragover.prevent
+                    >
+                      <div class="point-circle" :style="{ backgroundColor: getCircleColor(3) }">
+                        <div v-if="selectedKey[3].value" class="key-value-display">
+                          {{ selectedKey[3].value }}
+                        </div>
+                        <div v-if="selectedKey[3].value" class="remove-btn" @click.stop="removeSelectedKey(3)">
+                          ×
+                        </div>
+                      </div>
+                      <div class="point-label" style="margin-top: -30px; margin-left: 100px;">↑ 0.4mm</div>
+                    </div>
+                  </div>
+              </div>
+            </div>
+            <div class="matrix-controls">
+              <button class="matrix-btn" @click="clearAll">清除所有</button>
+              <button class="matrix-btn save-btn" @click="saveMatrix">生效dks</button>
+              <button class="matrix-btn save-btn" @click="clearMatrix">清除dks</button>
+            </div>
           </div>
-        </div>
-        
-        <!-- 画线层 -->
-        <svg class="lines-layer" ref="linesLayer">
-          <line 
-            v-for="(line, index) in drawnLines" 
-            :key="'line-'+index"
-            :x1="line.x1" 
-            :y1="line.y1" 
-            :x2="line.x2" 
-            :y2="line.y2"
-            stroke="#73c1f1" 
-            stroke-width="4"
-            stroke-linecap="round"
-          />
-        </svg>
-      </div>
-        <div class="matrix-controls">
-          <button class="matrix-btn" @click="clearAll">清除所有</button>
-          <button class="matrix-btn" @click="clearLines">清除线条</button>
-          <button class="matrix-btn save-btn" @click="saveMatrix">生效dks</button>
-          <button class="matrix-btn save-btn" @click="clearMatrix">清除dks</button>
-        </div>
-    </div>
-    
-    <!-- 操作按钮 -->
-
-  </div>
-</div>
-
-
-
-
-              <!-- 模拟键盘 -->
               <div class="axis-selection">
                 <div class="dks-keyboard-popup">
                   <div class="status">
@@ -303,7 +323,6 @@
                         </el-radio-group>
                       </div>
                     </div> -->
-                    
                     <div class="keyboard-display">
                       <div v-for="(row, rowIndex) in displayKeyboardLayout" 
                           :key="'display-'+rowIndex" 
@@ -320,8 +339,6 @@
                           @click="assignKeyToLeft(key)"
                           @mouseenter="highlightKey(key)"
                           @mouseleave="unhighlightKey(key)"
-
-
                           draggable="true"
                           @dragstart="handleDragStart($event, key)"
                           @dragend="handleDragEnd($event)"
@@ -342,8 +359,60 @@
               </div>
             </div>
           </div>
-
-
+          <div v-if="activeTab === 'socd'">
+            <div class="socd-container">
+              <div class="socd-content">
+                <div class="selected-keys">
+                  <div class="key-text">
+                    <span>键1</span>
+                    <span style="margin-left: 110px;">键2</span>
+                  </div>
+                  <div class="key-pair">
+                    <div 
+                      class="key-display" 
+                      :class="{ active: socdKeys[0], 'selecting': selectingSocdKeyIndex === 0 }"
+                      @drop="onSocdDrop($event, 0)"
+                      @dragover.prevent
+                      @dragenter="onSocdDragEnter($event, 0)"
+                      @dragleave="onSocdDragLeave($event, 0)"
+                      @click="selectSocdKey(0)"
+                    >
+                      {{ socdKeys[0] ? socdKeys[0].value : '选择键1' }}
+                      <span v-if="socdKeys[0]" class="remove-key" @click.stop="removeKey(0)">×</span>
+                    </div>
+                    <div class="connector">+</div>
+                    <div 
+                      class="key-display" 
+                      :class="{ active: socdKeys[1], 'selecting': selectingSocdKeyIndex === 1 }"
+                      @drop="onSocdDrop($event, 1)"
+                      @dragover.prevent
+                      @dragenter="onSocdDragEnter($event, 1)"
+                      @dragleave="onSocdDragLeave($event, 1)"
+                      @click="selectSocdKey(1)"
+                    >
+                      {{ socdKeys[1] ? socdKeys[1].value : '选择键2' }}
+                      <span v-if="socdKeys[1]" class="remove-key" @click.stop="removeKey(1)">×</span>
+                    </div>
+                  </div>
+                </div>
+                <div class="mode-selection">
+                  <label>模式：</label>
+                  <el-select v-model="selectedSocdMode" placeholder="选择SOCD模式">
+                    <el-option
+                      v-for="mode in socdModes"
+                      :key="mode.value"
+                      :label="mode.label"
+                      :value="mode.value"
+                    />
+                  </el-select>
+                </div>
+                <div class="actions">
+                  <button class="btn apply" @click="applySocd">应用</button>
+                  <button class="btn clear" @click="clearSocd">清除</button>
+                </div>
+              </div>
+            </div>
+          </div>
       </div>
     </div>
   </div>
@@ -381,14 +450,13 @@ const deadZoneBottom = ref(0.1); // 顶部死区
 const currentKey = ref(null); // 当前选中的按键
 
 // 添加DKS相关的响应式变量
-
 const currentDisplayLayout = ref('main');
 const baseKeyWidth_under = 40;
 const baseKeyHeight_under = 30;
 const displayKeyboardLayout = ref([]);
 const pressedKeysPopup = ref(new Set());
 const selectedKeys = ref([]);
-
+const selectedAxis = ref(0);
 
 const selectedKey = ref(Array(4).fill().map(() => ({ value: null, matrix: null })));
 const matrixData = ref(Array(4).fill().map(() => Array(4).fill(false)));
@@ -399,6 +467,9 @@ const activeLeftIndex = ref(null); // 当前选中的左侧单元格索引
 const highlightedKey = ref(null); // 当前高亮的键盘键
 const dksStatus = ref({});
 const selectedDksKey = ref(null);
+const verticalLines = ref([]);
+const isVerticalDrawing = ref(false);
+const startSegment = ref(null);
 const dksParams = ref({
   funcCode: 0x37,
   subCode: 0x37,
@@ -411,13 +482,28 @@ const dksParams = ref({
   stateBytes: new Array(12).fill(0) // 12个状态字节
 });
 
+const socdModes = ref([
+  { value: 0x1, label: '后覆盖' },
+  { value: 0x2, label: '键1优先' },
+  { value: 0x3, label: '键2优先' },
+  { value: 0x4, label: '相抵消' }
+]);
+
+// SOCD相关状态
+const socdKeys = ref([null, null]);
+const selectedSocdMode = ref(0x1); // 默认后覆盖
+const socdStatus = ref({});
+const selectingSocdKeyIndex = ref(null);
+const concaveLines = ref([]);
+const isConcaveDrawing = ref(false);
+const startConcavePoint = ref(null);
 
 const tabs = [
   { id: 'switch', label: '轴体' },
   { id: 'calibration', label: '按键校准' },
   { id: 'performance', label: '性能' },
   { id: 'dks', label: 'DKS' },
-  { id: 'spcd', label: 'SOCD' }
+  { id: 'socd', label: 'SOCD' }
 ];
 const activeTab = ref('performance');
 const axisTypes = ref([
@@ -436,36 +522,28 @@ const maxRowWidth = computed(() => {
 
 const currentMax = computed(() => {
   if (!currentKey.value) return 3.3;
-  
   const keyCode = currentKey.value.code;
   const adParam = adParams.value[keyCode];
   if (!adParam) return 3.3;
-  
-  // 非RT模式使用轴体类型的最大值
   const axis = axisTypes.value.find(a => a.id === adParam.zhouti_type);
   return axis ? axis.max : 3.3;
 });
 
 const currentMin = computed(() => {
   if (!currentKey.value) return 0.1;
-  
   const keyCode = currentKey.value.code;
   const adParam = adParams.value[keyCode];
   if (!adParam) return 0.1;
-  
-  // RT模式最小值为0
   return adParam.rtmode === 1 ? 0 : 0.1;
 });
 
 watch(() => useUserstore.keyboard, (newVal) => {
-  if (newVal) {
     generateKeyboardLayout();  
     if (useUserstore.keymapData && useUserstore.keymapData.length > 0) {
       updateKeyValues();
     } else {
       fetchKeymapData();
     }
-  }
 });
 
 const selectAxis = (axisId) => {
@@ -491,26 +569,21 @@ watch(tier, () => {
 
 // 监听滚动条变化
 watch([triggerDistance, pressSensitivity, returnSensitivity, deadZoneBottom], () => {
-  // 获取所有选中的按键
     if (isSettingFromKey.value) {
     isSettingFromKey.value = false;
     return;
   }
-
   const selectedKeys = [];
-  keyboardLayout.value.forEach(row => {
-    row.forEach(key => {
-      if (key.type === 'key' && key.selected) {
-        selectedKeys.push(key);
-      }
+    keyboardLayout.value.forEach(row => {
+      row.forEach(key => {
+        if (key.type === 'key' && key.selected) {
+          selectedKeys.push(key);
+        }
     });
   });
-  
-  // 更新所有选中按键的参数
   selectedKeys.forEach(key => {
     const keyCode = key.code;
     const adParam = adParams.value[keyCode];
-    
     if (adParam) {
       if (adParam.rtmode === 0) {
         adParam.norm_press_distance = triggerDistance.value;
@@ -520,7 +593,6 @@ watch([triggerDistance, pressSensitivity, returnSensitivity, deadZoneBottom], ()
         adParam.SEN_RETURN = returnSensitivity.value;
         adParam.dead_zone_bottom = deadZoneBottom.value;
       }
-      
       useUserstore.updateAdParam(keyCode, adParam);
     }
   });
@@ -528,13 +600,10 @@ watch([triggerDistance, pressSensitivity, returnSensitivity, deadZoneBottom], ()
 
 // 监听RT模式开关
 watch(enableRT, (newVal) => {
-  // 如果是按键点击触发的更新，不执行批量更新
   if (isSettingFromKey.value) {
     isSettingFromKey.value = false;
     return;
   }
-  
-  // 获取所有选中的按键
   const selectedKeys = [];
   keyboardLayout.value.forEach(row => {
     row.forEach(key => {
@@ -543,41 +612,30 @@ watch(enableRT, (newVal) => {
       }
     });
   });
-  
-  // 更新所有选中按键的RT模式和相关参数
   selectedKeys.forEach(key => {
     const keyCode = key.code;
     const adParam = adParams.value[keyCode];
-    
     if (adParam) {
-      // 更新RT模式
       adParam.rtmode = newVal ? 1 : 0;
-      
-      // 同时更新所有相关参数
       if (newVal) {
-        // RT模式默认值
         adParam.norm_press_distance = triggerDistance.value;
         adParam.SEN_PRESS = pressSensitivity.value;
         adParam.SEN_RETURN = returnSensitivity.value;
         adParam.dead_zone_bottom = deadZoneBottom.value;
       } else {
-        // 非RT模式默认值
         adParam.norm_press_distance = triggerDistance.value;
         adParam.dead_zone_bottom = deadZoneBottom.value;
       }
-      
       useUserstore.updateAdParam(keyCode, adParam);
     }
   });
 });
 
 const handleRTModeChange = (newVal) => {
-  // 设置标志位，表示这是开关触发的更新
   isSettingFromKey.value = true;
   setTimeout(() => {
     isSettingFromKey.value = false;
   }, 10);
-  // 获取所有选中的按键
   const selectedKeys = [];
   keyboardLayout.value.forEach(row => {
     row.forEach(key => {
@@ -586,44 +644,29 @@ const handleRTModeChange = (newVal) => {
       }
     });
   });
-  
   if (selectedKeys.length === 0) {
     ElMessage.warning('请至少选择一个按键');
     return;
   }
-  
-  // 更新所有选中按键的RT模式和相关参数
   selectedKeys.forEach(key => {
     const keyCode = key.code;
     const adParam = adParams.value[keyCode];
-    
     if (adParam) {
-      // 更新RT模式
       adParam.rtmode = newVal ? 1 : 0;
-      
-      // 同时更新所有相关参数
       if (newVal) {
-        // RT模式默认值
         adParam.norm_press_distance = triggerDistance.value;
         adParam.SEN_PRESS = pressSensitivity.value;
         adParam.SEN_RETURN = returnSensitivity.value;
         adParam.dead_zone_bottom = deadZoneBottom.value;
       } else {
-        // 非RT模式默认值
         adParam.norm_press_distance = triggerDistance.value;
         adParam.dead_zone_bottom = deadZoneBottom.value;
       }
-      
       useUserstore.updateAdParam(keyCode, adParam);
     }
   });
-  
-  // 重置标志位
   nextTick(() => {
-    // 更新UI状态
     keyboardLayout.value = [...keyboardLayout.value];
-    
-    // 重置标志位
     isSettingFromKey.value = false;
   });
 };
@@ -634,6 +677,7 @@ const changeactiveTab = (tab) => {
   calibrationStatus.value = {};
   calibrationData.value = {};
   dksStatus.value = {};
+  socdStatus.value = {};
   if(tab === 'switch'){
     keyboardLayout.value = keyboardLayout.value.map(rowArr => {
       return rowArr.map(k => {
@@ -646,6 +690,14 @@ const changeactiveTab = (tab) => {
         return '#444';
       });
     });
+  }
+  if (tab === 'dks') {
+    fetchDKSData();
+    selectedDksKey.value = null;
+    clearAll();
+  }
+  if (tab === 'socd') {
+    initSocd();
   }
 }
 
@@ -724,14 +776,12 @@ const fetchKeymapData = async () => {
     useUserstore.setKeymapData(keymapData);
     updateKeyValues();
   } catch (error) {
-    console.error('获取键盘映射数据失败:', error);
     ElMessage.error(`获取键盘映射数据失败: ${error.message}`);
   }
 };
 
 // 从设备获取AD参数
 const fetchAdParams = async () => {  
-  try {
     const command = new Uint8Array(32);
     command[0] = 0x38; // func
     command[1] = 0x38; // code
@@ -743,35 +793,20 @@ const fetchAdParams = async () => {
     while (try_count > 0) {
       if (adc_up_head && adc_up_head.length === 32 && 
           adc_up_head[0] === 0xAA && adc_up_head[1] === 0x55) {
-        console.log("收到 0xAA 55！");
         e_flag = 1;
-      } else {
-        console.log(`数据不对，重新尝试... ${try_count} data=${adc_up_head} **********`);
       }
-      
       if (e_flag) {
-        console.log("发送报文头成功，下面将读键盘上报信息");
         break;
       }
-      
       try_count--;
       adc_up_head = await waitForResponse();
     }
-    
-    if (!e_flag) {
-      throw new Error(`尝试${try_count}次后，没有收到回复aa 55!`);
-    }
-    
-    // 3. 循环接收数据帧
     let max_try = 10;
-    let adc_param;
-    
+    let adc_param; 
     while (max_try > 0) {
       adc_param = await waitForResponse();  
-      // 检查数据包类型
       if (adc_param[0] === 0x28 && adc_param[1] === 0x01) {
         if (adc_param[2] === 0xFF) {
-          // 解析有效按键参数
           const row_col = adc_param[3];
           const row = row_col >> 5;       // 高5位为行号
           const col = row_col & 0x1F;     // 低5位为列号
@@ -810,12 +845,8 @@ const fetchAdParams = async () => {
         }
       } else {
         max_try--;
-        console.log(`正在尝试重新:try count=${max_try}`);
       }
     }
-  } catch (error) {
-    console.error('获取键盘AD参数失败:', error);
-  }
 };
 
 
@@ -860,7 +891,6 @@ const updateKeyValues = () => {
   const cols = useUserstore.keyboard.matrix.cols;
   const totalKeyBytes = rows * cols * maxtier.value * 2;
   if (keymapData.length < totalKeyBytes) {
-    console.warn('键位数据不完整，无法更新显示');
     return;
   }
   keyboardLayout.value.forEach(row => {
@@ -896,14 +926,9 @@ const waitForDeviceResponse = (timeout) => {
       useUserstore.hidDevice.removeEventListener('inputreport', handler);
       resolve(new Uint8Array(event.data.buffer));
     };
-
     useUserstore.hidDevice.addEventListener('inputreport', handler);
   });
 };
-
-
-const selectedAxis = ref(0); // 当前选中的轴体ID
-
 
 // 选择WASD按键
 const selectWASD = () => {
@@ -919,6 +944,7 @@ const selectWASD = () => {
     });
   });
 };
+
 // 全选按钮
 const selectAll = () => {
   keyboardLayout.value.forEach(row => {
@@ -929,6 +955,7 @@ const selectAll = () => {
     });
   });
 };
+
 // 全不选按钮
 const deselectAll = () => {
   keyboardLayout.value.forEach(row => {
@@ -984,7 +1011,6 @@ const saveChanges = async () => {
       for (const key of selectedKeys) {
         const keyCommand = new Uint8Array(32);
         keyCommand[0] = 0x81; // 数据帧标识
-        // 坐标：行占高5位，列占低5位
         keyCommand[1] = (key.row << 5) | key.col;
         keyCommand[2] = key.axisType; // 轴体类型
         await useUserstore.hidDevice.sendReport(0x0, keyCommand);
@@ -1001,10 +1027,8 @@ const saveChanges = async () => {
       const layerCommand = new Uint8Array(32);
       layerCommand[0] = 0x5A;
       layerCommand[1] = 0xA5;
-
       await useUserstore.hidDevice.sendReport(0x0, layerCommand);
       response = await waitForResponse();
-
       ElMessage.success('轴体配置保存成功');
       const axisInfo = axisTypes.value.find(axis => axis.id === selectedAxis.value);
         if (axisInfo) {
@@ -1014,7 +1038,6 @@ const saveChanges = async () => {
             if (adParam) {
               adParam.zhouti_type = axisInfo.id;
               adParam.zhouti_color = axisInfo.color;
-              // 更新键盘布局中的颜色
               keyboardLayout.value = keyboardLayout.value.map(rowArr => {
                 return rowArr.map(k => {
                   if (k.type === 'key' && k.matrix[0] === key.row && k.matrix[1] === key.col) {
@@ -1033,12 +1056,10 @@ const saveChanges = async () => {
       deselectAll();
       updateKeyValues();
     } catch (error) {
-      console.error('保存轴体配置失败:', error);
       ElMessage.error(`保存轴体配置失败: ${error.message}`);
     }
   }else if (activeTab.value === 'performance') {
     try {
-      // 1. 收集选中的按键
       const selectedKeys = [];
       keyboardLayout.value.forEach(row => {
         row.forEach(key => {
@@ -1049,7 +1070,7 @@ const saveChanges = async () => {
               selectedKeys.push({
                 row: key.matrix[0],
                 col: key.matrix[1],
-                adParam: { ...adParam } // 避免直接修改store中的对象
+                adParam: { ...adParam }
               });
             }
           }
@@ -1060,16 +1081,11 @@ const saveChanges = async () => {
         ElMessage.warning('请至少选择一个按键');
         return;
       }
-
-      // 2. 发送帧头 (0x37 0x33 [帧数量])
       const headerCommand = new Uint8Array(32);
       headerCommand[0] = 0x37;
       headerCommand[1] = 0x33;
       headerCommand[3] = selectedKeys.length; // 数据帧数量
-
       await useUserstore.hidDevice.sendReport(0x0, headerCommand);
-
-      // 3. 等待上报应答帧 (0xAA 0x55)
       let response = await waitForResponse();
       let retryCount = 10;
       while (retryCount > 0 && !(response && response[0] === 0xAA && response[1] === 0x55)) {
@@ -1079,63 +1095,85 @@ const saveChanges = async () => {
       if (retryCount === 0) {
         throw new Error('未收到帧头的应答');
       }
-
-      // 4. 逐个发送按键数据帧
       for (const key of selectedKeys) {
         const { row, col, adParam } = key;
         const keyCommand = new Uint8Array(32);
         keyCommand[0] = 0x81; // 代表后边是坐标
         keyCommand[1] = (row << 5) | col; // 坐标
-        
-        // RT模式
         keyCommand[2] = adParam.rtmode; // 0或1
-        
-        // 将浮点数转换为整数（乘以1000），并拆分为高8位和低8位
-        // norm_press_distance (触发键程)
         const norm_press_distance = Math.round(adParam.norm_press_distance * 1000);
         keyCommand[3] = norm_press_distance & 0xFF; // 低字节
         keyCommand[4] = (norm_press_distance >> 8) & 0xFF; // 高字节
-        
-        // dead_zone_bottom (底部死区)
         const dead_zone_bottom = Math.round(adParam.dead_zone_bottom * 1000);
         keyCommand[5] = dead_zone_bottom & 0xFF; // 低字节
         keyCommand[6] = (dead_zone_bottom >> 8) & 0xFF; // 高字节
-        
-        // SEN_PRESS (按下灵敏度)
         const SEN_PRESS = Math.round(adParam.SEN_PRESS * 1000);
         keyCommand[7] = SEN_PRESS & 0xFF; // 低字节
         keyCommand[8] = (SEN_PRESS >> 8) & 0xFF; // 高字节
-        
-        // SEN_RETURN (抬起灵敏度)
         const SEN_RETURN = Math.round(adParam.SEN_RETURN * 1000);
         keyCommand[9] = SEN_RETURN & 0xFF; // 低字节
         keyCommand[10] = (SEN_RETURN >> 8) & 0xFF; // 高字节
-
         await useUserstore.hidDevice.sendReport(0x0, keyCommand);
-        
-        // 等待上报应答帧 (0xAA 0x55)
         response = await waitForResponse();
         retryCount = 10;
         while (retryCount > 0 && !(response && response[0] === 0xAA && response[1] === 0x55)) {
           response = await waitForResponse();
           retryCount--;
         }
-        
         if (retryCount === 0) {
           throw new Error(`按键(${row},${col})的应答未收到`);
         }
       }
-      
-      // 5. 接收设备返回的帧头（直接丢弃）
       response = await waitForResponse();
-      // 这里不检查，直接丢弃
-      
       ElMessage.success('性能参数保存成功');
     } catch (error) {
-      console.error('保存性能参数失败:', error);
       ElMessage.error(`保存性能参数失败: ${error.message}`);
     }
   }
+};
+
+const allowDrop = (e, index) => {
+  e.preventDefault();
+  const segmentEl = e.currentTarget.closest('.line-segment');
+  if (segmentEl) {
+    segmentEl.classList.add('drag-over');
+  }
+};
+
+// 处理拖入
+const onDragEnter = (e, index) => {
+  e.preventDefault();
+  const segmentEl = e.currentTarget.closest('.line-segment');
+  if (segmentEl) {
+    segmentEl.classList.add('drag-over');
+  }
+};
+
+// 处理拖出
+const onDragLeave = (e) => {
+  e.preventDefault();
+  const segmentEl = e.currentTarget.closest('.line-segment');
+  if (segmentEl) {
+    segmentEl.classList.remove('drag-over');
+  }
+};
+
+// 处理放置
+const onDrop = (e, index) => {
+  e.preventDefault();
+  if (activeTab.value !== 'dks') return;
+  const segmentEl = e.currentTarget.closest('.line-segment');
+  if (segmentEl) {
+    segmentEl.classList.remove('drag-over');
+  }
+    const keyData = JSON.parse(e.dataTransfer.getData('application/json'));
+    if (keyData.source === 'display-keyboard') {
+      selectedKey.value[index] = {
+        value: keyData.value,
+        matrix: keyData.matrix
+      };
+      updateStateBytes();
+    }
 };
 
 const toggleKeyboardKey = (key, event) => {
@@ -1143,7 +1181,6 @@ const toggleKeyboardKey = (key, event) => {
     if (activeTab.value === 'switch') {
       key.selected = !key.selected;
     } else if (activeTab.value === 'performance') {
-      // 设置标志位，表示这是按键点击触发的更新
       isSettingFromKey.value = true;
       key.selected = !key.selected;
       currentKey.value = key;
@@ -1172,6 +1209,35 @@ const toggleKeyboardKey = (key, event) => {
         selectedDksKey.value = {...key};
         key.selected = true;
       }
+    }else if (activeTab.value === 'spcd') {
+      if (selectingSocdKeyIndex.value !== null) {
+        const otherIndex = selectingSocdKeyIndex.value === 0 ? 1 : 0;
+        if (socdKeys.value[otherIndex] && 
+            socdKeys.value[otherIndex].matrix.join(',') === key.matrix.join(',')) {
+          ElMessage.warning('不能选择相同的键作为SOCD对');
+          return;
+        }
+        
+        socdKeys.value[selectingSocdKeyIndex.value] = {
+          value: key.values[tier.value],
+          matrix: key.matrix,
+          row: key.matrix[0],
+          col: key.matrix[1]
+        };
+        selectingSocdKeyIndex.value = null;
+        keyboardLayout.value.forEach(row => {
+          row.forEach(k => {
+            if (k.type === 'key') {
+              k.selected = false;
+            }
+          });
+        });
+      } else {
+        pressedKeys.value.add(key.code);
+        setTimeout(() => {
+          pressedKeys.value.delete(key.code);
+        }, 200);
+      }
     }else {
       pressedKeys.value.add(key.code);
       setTimeout(() => {
@@ -1191,7 +1257,6 @@ const findKeyByCode = (code) => {
   }
   return null;
 };
-
 
 const getKeyColor = (key) => {
   if (key.type !== 'key') return '#444';
@@ -1219,36 +1284,28 @@ const isKeyCalibrating = (key) => {
   const keyCode = key.code;
   return calibrationStatus.value[keyCode] === false; // 状态为0表示正在校准
 };
-
-// 开始校准
 const startCalibration = async () => {
   try {
     isCalibrating.value = true;
     calibrationStatus.value = {};
     calibrationValues.value = {};
-    
-    // 发送启动校准命令 (0x38 0x38 0x31)
     const command = new Uint8Array(32);
     command[0] = 0x38;
     command[1] = 0x38;
     command[2] = 0x31;
     await useUserstore.hidDevice.sendReport(0x0, command);
-    
-    // 等待设备回复 0xaa 0x55
     let reply = await waitForResponse();
     let tryCount = 10;
     while (tryCount > 0 && !(reply[0] === 0xAA && reply[1] === 0x55)) {
       reply = await waitForResponse();
       tryCount--;
     }
-    
     if (tryCount === 0) {
       throw new Error('未收到设备校准启动确认');
     }
     ElMessage.success('校准已启动，请按键进行校准');
     startCalibrationDataListener();
   } catch (error) {
-    console.error('启动校准失败:', error);
     ElMessage.error(`启动校准失败: ${error.message}`);
     isCalibrating.value = false;
   }
@@ -1259,14 +1316,11 @@ const startCalibrationDataListener = async () => {
   while (isCalibrating.value) {
     const report = await waitForResponse(1000);
     if (!report) continue;
-    
-    // 检查是否是校准数据帧 (0x28 0x02)
     if (report[0] === 0x28 && report[1] === 0x02) {
-      // 解析校准数据
       const coord = report[3];
-      const row = coord >> 5;       // 高5位为行号
-      const col = coord & 0x1F;     // 低5位为列号
-      const status = report[4];     // 校准状态
+      const row = coord >> 5;
+      const col = coord & 0x1F;
+      const status = report[4];
       const topAdLow = report[5];
       const topAdHigh = report[6];
       const botAdLow = report[7];
@@ -1274,7 +1328,6 @@ const startCalibrationDataListener = async () => {
       const topAd = (topAdHigh << 8) | topAdLow;
       const botAd = (botAdHigh << 8) | botAdLow;
       const keyCode = `key-${row}-${col}`;
-      // 更新校准状态
       calibrationStatus.value = {
         ...calibrationStatus.value,
         [keyCode]: status === 1
@@ -1287,7 +1340,6 @@ const startCalibrationDataListener = async () => {
         }
       };
     }
-    // 检查是否收到结束帧 (0xFA)
     else if (report[2] === 0xFA) {
       ElMessage.success('所有按键校准完成');
       isCalibrating.value = false;
@@ -1299,20 +1351,16 @@ const startCalibrationDataListener = async () => {
 // 保存校准
 const saveCalibration = async () => {
   try {
-    // 发送保存校准命令 (0x38 0x38 0x32)
     const command = new Uint8Array(32);
     command[0] = 0x38;
     command[1] = 0x38;
     command[2] = 0x32;
     await useUserstore.hidDevice.sendReport(0x0, command);
-    
-    // 丢弃设备回复 (0xaa 0x55)
     await waitForResponse();
     ElMessage.success('校准数据已保存');
     isCalibrating.value = false;
 
   } catch (error) {
-    console.error('保存校准失败:', error);
     ElMessage.error(`保存校准失败: ${error.message}`);
   }
 };
@@ -1323,7 +1371,6 @@ const isCalibrated = (key) => {
   return calibrationStatus.value[keyCode] === true; // 状态为1表示校准成功
 };
 
-
 // 添加DKS相关的方法
 const generateDisplayKeyboardLayout = () => {
   const keyboardLayout = currentDisplayLayout.value === 'main' 
@@ -1333,17 +1380,14 @@ const generateDisplayKeyboardLayout = () => {
   let baseWidth = currentDisplayLayout.value === 'main' 
     ? baseKeyWidth_under 
     : baseKeyWidth_under * 1.2;
-  
   let baseHeight = currentDisplayLayout.value === 'main' 
     ? baseKeyHeight_under 
     : baseKeyHeight_under * 1.2;
-  
   keyboardLayout.keymap.forEach((row, rowIndex) => {
     const newRow = [];
     let currentMarginLeft = 0;
     let pendingWidth = baseWidth;
     let pendingHeight = baseHeight;
-    
     row.forEach(item => {
       if (typeof item === 'string') {
         const [matrix, keycode] = item.split(':');
@@ -1359,12 +1403,9 @@ const generateDisplayKeyboardLayout = () => {
                 rawValue = parseInt(keycode, 10);
             }
         }
-        
         if (isNaN(rawValue)) {
-            console.error(`Invalid keycode: ${keycode} at ${matrix}`);
             rawValue = 0;
         }
-        
         newRow.push({
           type: 'key',
           code: `display-key-${row}-${col}`,
@@ -1401,20 +1442,6 @@ const getKeycodeDisplayValue = (keycode) => {
   }
 };
 
-const toggleKeySelection = (key) => {
-  if (key.type !== 'key') return;
-  
-  const keyStr = key.matrix.join(',');
-  const index = selectedKeys.value.findIndex(k => k.matrix.join(',') === keyStr);
-  if (index >= 0) {
-    selectedKeys.value.splice(index, 1);
-  } else {
-    selectedKeys.value.push(key);
-  }
-  displayKeyboardLayout.value = [...displayKeyboardLayout.value];
-};
-
-// 添加watch
 watch(currentDisplayLayout, () => {
   const prevSelectedValues = selectedKeys.value.map(k => k.value);
   generateDisplayKeyboardLayout();
@@ -1436,233 +1463,74 @@ const restoreSelection = (prevSelectedValues) => {
 
 // 拖拽开始时，将键数据存入数据传输对象
 const handleDragStart = (e, key) => {
-  // 只允许拖拽有效按键
   if (key.type !== 'key') return;
-  // 将键的关键信息转为JSON字符串（拖拽数据只能传字符串）
-  const keyData = JSON.stringify({
-    value: key.value,
-    matrix: key.matrix
-  });
-  e.dataTransfer.setData('application/json', keyData);
-  // 可选：添加拖拽视觉反馈
-  e.target.style.opacity = '0.5';
-};
-// 允许拖放（必须阻止默认行为，否则无法触发drop事件）
-const allowDrop = (e) => {
-  e.preventDefault();
-  // 可选：添加拖放悬停视觉反馈
-  if (e.target.classList.contains('drop-zone')) {
-    e.target.style.borderColor = '#30a9f5';
-    e.target.style.backgroundColor = 'rgba(115, 193, 241, 0.1)';
-  }
-};
-
-// 处理放置逻辑
-const onDrop = (e, index) => {
-  e.preventDefault();
-  // 清除悬停样式
-  if (e.target.classList.contains('drop-zone')) {
-    e.target.style.borderColor = '#73c1f1';
-    e.target.style.backgroundColor = 'transparent';
-  }
-  // 获取拖拽的键数据
-  const keyData = JSON.parse(e.dataTransfer.getData('application/json'));
-  // 将键数据存入selectedKey对应位置（每个位置放一个键）
-  selectedKey.value[index] = {
-    value: keyData.value,
-    matrix: keyData.matrix
-  };
-};
-
-// 开始绘制
-const startDrawing = (row, col) => {
-  // 只有当没有正在画线时才允许开始画线
-  if (!isDrawing.value) {
-    isDrawing.value = true;
-    startCell.value = { row, col };
-  }
-};
-
-// 绘制竖直线条（只能上下画线）
-const drawVerticalLine = (row, col) => {
-  if (!isDrawing.value || !startCell.value) return;
-  
-  // 只允许在同一列绘制竖直线
-  if (col !== startCell.value.col) return;
-  
-  // 清除之前的线条（只清除同一列的线条）
-  drawnLines.value = drawnLines.value.filter(line => 
-    !(line.startCol === startCell.value.col)
-  );
-  
-  // 计算线条坐标
-  const cellSize = 43;
-  const circleSize = 20;
-  const offset = (cellSize - circleSize) / 2 + circleSize / 2;
-  
-  const x = (col * cellSize) + offset;
-  const startY = (startCell.value.row * cellSize) + offset;
-  const endY = (row * cellSize) + offset;
-  
-  // 只添加有意义的线条
-  if (startY !== endY) {
-    drawnLines.value.push({
-      x1: x,
-      y1: startY,
-      x2: x,
-      y2: endY,
-      startRow: startCell.value.row,
-      startCol: startCell.value.col,
-      endRow: row,
-      endCol: col
+  if (activeTab.value === 'dks') {
+    const keyData = JSON.stringify({
+      value: key.value,
+      matrix: key.matrix,
+      source: 'display-keyboard'
     });
-    
-    // 更新状态字节
-    updateStateBytes();
+    e.dataTransfer.setData('application/json', keyData);
+    e.target.style.opacity = '0.5';
+  } else if (activeTab.value === 'socd') {
+    const keyData = JSON.stringify({
+      value: key.values[tier.value],
+      matrix: key.matrix,
+      source: 'main-keyboard'
+    });
+    e.dataTransfer.setData('application/json', keyData);
+    e.target.style.opacity = '0.5';
   }
 };
 
 const updateStateBytes = () => {
-  // 1. 重置所有状态字节为0（共12个字节，对应协议的字节11-22）
   const stateBytes = new Array(12).fill(0);
-  
-  // 2. 将矩阵和线条数据转换为Python格式的坐标字典
-  const useCoordinate = convertMatrixToCoordinate(matrixData.value, drawnLines.value);
-  
-  console.log('转换后的坐标数据:', useCoordinate);
-  
-  // 3. 按照Python代码的逻辑处理每个坐标
-  Object.entries(useCoordinate).forEach(([i, l]) => {
-    const columnIndex = parseInt(i); // 列索引 (1-4)
-    const bitShift = (columnIndex - 1) * 2; // 位偏移 (0, 2, 4, 6)
-    
-    console.log(`处理列 ${columnIndex}:`, l);
-    
-    for (let n = 0; n < l.length; n += 2) {
-      const startRow = l[n];
-      const endRow = l[n + 1];
-      
-      console.log(`  处理区间: ${startRow} -> ${endRow}`);
-      
-      if (endRow > startRow) {
-        console.log(`    拖动处理: 起点${startRow}, 终点${endRow}`);
-        
-        // 拖动处理逻辑
-        if (startRow === 1) {
-          // 状态0，0.5mm一行，对于byte11,12,13
-          stateBytes[1] |= 0x3 << bitShift; // byte12
-          console.log(`    设置byte12: 0x${stateBytes[1].toString(16)}`);
-          
-          if (endRow === 2) {
-            // 状态1，3.0mm一行，对于byte14,15,16
-            stateBytes[5] |= 0x3 << bitShift; // byte16
-            console.log(`    设置byte16: 0x${stateBytes[5].toString(16)}`);
-          } else if (endRow === 3) {
-            // 状态2，0.5mm一行，对于byte17,18,19
-            stateBytes[8] |= 0x3 << bitShift; // byte19
-            console.log(`    设置byte19: 0x${stateBytes[8].toString(16)}`);
-          } else if (endRow === 4) {
-            // 状态3，3.0mm一行，对于byte20,21,22
-            stateBytes[11] |= 0x3 << bitShift; // byte22
-            console.log(`    设置byte22: 0x${stateBytes[11].toString(16)}`);
-          }
-        } else if (startRow === 2) {
-          // 状态1，3.0mm一行，对于byte14,15,16
-          stateBytes[4] |= 0x3 << bitShift; // byte15
-          console.log(`    设置byte15: 0x${stateBytes[4].toString(16)}`);
-          
-          if (endRow === 3) {
-            // 状态2，0.5mm一行，对于byte17,18,19
-            stateBytes[8] |= 0x3 << bitShift; // byte19
-            console.log(`    设置byte19: 0x${stateBytes[8].toString(16)}`);
-          } else if (endRow === 4) {
-            // 状态3，3.0mm一行，对于byte20,21,22
-            stateBytes[11] |= 0x3 << bitShift; // byte22
-            console.log(`    设置byte22: 0x${stateBytes[11].toString(16)}`);
-          }
-        } else if (startRow === 3) {
-          // 状态2，0.5mm一行，对于byte17,18,19
-          stateBytes[7] |= 0x3 << bitShift; // byte18
-          console.log(`    设置byte18: 0x${stateBytes[7].toString(16)}`);
-          
-          if (endRow === 4) {
-            // 状态3，3.0mm一行，对于byte20,21,22
-            stateBytes[11] |= 0x3 << bitShift; // byte22
-            console.log(`    设置byte22: 0x${stateBytes[11].toString(16)}`);
-          }
-        }
-      } else if (startRow === endRow) {
-        console.log(`    单点处理: 位置${startRow}`);
-        
-        // 单点处理逻辑 - 修复关键错误！
-        if (startRow === 1) {
-          // 状态0，0.5mm一行，对于byte11,12,13
-          // 检查是否已经有拖动操作设置了byte12
-          if ((stateBytes[1] & (0x3 << bitShift)) === 0) {
-            stateBytes[0] |= 0x3 << bitShift; // byte11
-            console.log(`    设置byte11: 0x${stateBytes[0].toString(16)}`);
-          }
-        } else if (startRow === 2) {
-          // 状态1，3.0mm一行，对于byte14,15,16
-          // 检查是否已经有拖动操作设置了byte15
-          if ((stateBytes[4] & (0x3 << bitShift)) === 0) {
-            stateBytes[3] |= 0x3 << bitShift; // byte14
-            console.log(`    设置byte14: 0x${stateBytes[3].toString(16)}`);
-          }
-        } else if (startRow === 3) {
-          // 状态2，0.5mm一行，对于byte17,18,19
-          // 检查是否已经有拖动操作设置了byte18
-          if ((stateBytes[7] & (0x3 << bitShift)) === 0) {
-            stateBytes[6] |= 0x3 << bitShift; // byte17
-            console.log(`    设置byte17: 0x${stateBytes[6].toString(16)}`);
-          }
-        } else if (startRow === 4) {
-          // 状态3，3.0mm一行，对于byte20,21,22
-          // 检查是否已经有拖动操作设置了byte21
-          if ((stateBytes[10] & (0x3 << bitShift)) === 0) {
-            stateBytes[9] |= 0x3 << bitShift; // byte20
-            console.log(`    设置byte20: 0x${stateBytes[9].toString(16)}`);
-          }
-        }
-      }
-    }
-  });
-  
-  // 4. 更新状态字节
-  dksParams.value.stateBytes = stateBytes;
-  
-  console.log('最终状态字节:', 
-    stateBytes.map((byte, index) => 
-      `byte${11 + index}: 0x${byte.toString(16).padStart(2, '0')}`
-    ).join(', ')
-  );
-};
-
-// 数据转换函数
-const convertMatrixToCoordinate = (matrixData, drawnLines) => {
-  const useCoordinate = {1: [], 2: [], 3: [], 4: []};
-  
-  // 处理单点点击（矩阵中的选中单元格）
-  for (let row = 0; row < 4; row++) {
-    for (let col = 0; col < 4; col++) {
-      if (matrixData[row][col]) {
-        // 行号从1开始，列号从1开始
-        const rowNumber = row + 1;
-        const colNumber = col + 1;
-        useCoordinate[colNumber].push(rowNumber, rowNumber);
-        console.log(`添加单点: 列${colNumber}, 行${rowNumber}`);
+  const useCoordinate = convertMatrixToCoordinate(matrixData.value, drawnLines.value); 
+  for (let virtualKey = 0; virtualKey < 4; virtualKey++) {
+    const bitShift = virtualKey * 2; // 每个虚拟按键占用2位
+    const coords = useCoordinate[virtualKey + 1] || [];
+    for (let n = 0; n < coords.length; n += 2) {
+      const startRow = coords[n];
+      const endRow = coords[n + 1];
+      if (startRow === endRow) {
+        const stateByteIndex = (startRow - 1) * 3;
+        stateBytes[stateByteIndex] |= 0x3 << bitShift;
+      } 
+      else if (endRow > startRow) {
+        // 设置起始点 (字节12, 15, 18, 21)
+        const startStateByteIndex = (startRow - 1) * 3 + 1;
+        stateBytes[startStateByteIndex] |= 0x3 << bitShift;
+        const endStateByteIndex = (endRow - 1) * 3 + 2;
+        stateBytes[endStateByteIndex] |= 0x3 << bitShift;
       }
     }
   }
   
-  // 处理线条连接
- drawnLines.forEach(line => {
-    const startCol = line.startCol + 1;
-    const endCol = line.endCol + 1;
+  dksParams.value.stateBytes = stateBytes;
+};
+
+
+// 数据转换函数
+const convertMatrixToCoordinate = (matrixData, drawnLines) => {
+  const useCoordinate = {1: [], 2: [], 3: [], 4: []};
+  for (let row = 0; row < 4; row++) {
+    for (let col = 0; col < 4; col++) {
+      if (matrixData[row][col] && row === col) {
+        const rowNumber = row + 1;
+        const colNumber = col + 1;
+        useCoordinate[colNumber].push(rowNumber, rowNumber);
+      }
+    }
+  }
+  
+  // 处理拖动状态
+  verticalLines.value.forEach(line => {
+    const startRow = line.startSegment + 1;
+    const endRow = line.endSegment + 1;
+    const colNumber = line.startSegment + 1;
     
-    if (startCol === endCol) {
-      useCoordinate[startCol].push(line.startRow + 1, line.endRow + 1);
-      console.log(`添加线条: 列${startCol}, ${line.startRow + 1}->${line.endRow + 1}`);
+    if (startRow !== endRow) {
+      useCoordinate[colNumber].push(startRow, endRow);
     }
   });
   
@@ -1673,17 +1541,10 @@ const removeSelectedKey = (index) => {
     selectedKey.value[index] = { value: null, matrix: null };
 };
 
-const stopDrawing = () => {
-  isDrawing.value = false;
-  startCell.value = null;
-};
-
-// 切换单元格状态
-const toggleCell = (row, col) => {
-  if (!isDrawing.value) {
-    matrixData.value[row][col] = !matrixData.value[row][col];
-    updateStateBytes();
-  }
+// 获取圆点颜色（根据分段索引）
+const getCircleColor = (segmentIndex) => {
+  const colors = ['#ff6b6b', '#4ecdc4', '#ffe66d', '#6b5b95'];
+  return colors[segmentIndex] || '#666';
 };
 
 // 清除所有
@@ -1691,11 +1552,7 @@ const clearAll = () => {
   matrixData.value = Array(4).fill().map(() => Array(4).fill(false));
   drawnLines.value = [];
   selectedKey.value = Array(4).fill().map(() => ({ value: null, matrix: null }));
-};
-
-// 清除线条
-const clearLines = () => {
-  drawnLines.value = [];
+  concaveLines.value = [];
 };
 
 // 保存矩阵设置
@@ -1704,12 +1561,13 @@ const saveMatrix = async () => {
     ElMessage.warning('请先选择一个按键');
     return;
   }
+  
   try {
-    
-    // 准备数据帧 (32字节)
     const frame = new Uint8Array(32);
-    const row = selectedDksKey.value.matrix[0];       // 高5位为行号
+    const row = selectedDksKey.value.matrix[0];
     const col = selectedDksKey.value.matrix[1];
+    
+    // 获取键码
     const keycodes = selectedKey.value.map(item => {
       if (item && item.matrix) {
         for (const displayRow of displayKeyboardLayout.value) {
@@ -1719,133 +1577,82 @@ const saveMatrix = async () => {
             k.matrix[1] === item.matrix[1]
           );
           if (matchedKey) {
-            return matchedKey.rawValue; // 返回键的原始键码
+            return matchedKey.rawValue;
           }
         }
       }
-      return 0; // 未配置的位置默认为0
+      return 0;
     });
-    // 填充帧头和数据
-    frame[0] = dksParams.value.funcCode;     // 0x37
-    frame[1] = dksParams.value.subCode;      // 0x37
-    frame[2] = dksParams.value.dataType;     // 0x31 (DKS生效)
-    frame[3] = dksParams.value.dataLength;   // 0x10
-    frame[4] = dksParams.value.keyFlag;      // 0x7F
-    frame[5] = (row << 5) | (col & 0x1F);       // 行列坐标
-    frame[6] = tier.value;        // 层
-    frame[7] = keycodes[0] & 0xFF;
-    frame[8] = keycodes[1] & 0xFF; 
-    frame[9] = keycodes[2] & 0xFF;
-    frame[10] = keycodes[3] & 0xFF;
     
-    // 填充12个状态字节
+    // 填充帧头和数据
+    frame[0] = 0x37;     // funcCode
+    frame[1] = 0x37;     // subCode
+    frame[2] = 0x31;     // 0x31 (DKS生效)
+    frame[3] = 0x10;     // dataLength
+    frame[4] = 0x7F;     // keyFlag
+    frame[5] = (row << 5) | col;  // 行列坐标
+    frame[6] = tier.value;        // 层
+    for (let i = 0; i < 4; i++) {
+      frame[7 + i] = keycodes[i] & 0xFF;
+    }
+    updateStateBytes();
     for (let i = 0; i < 12; i++) {
       frame[11 + i] = dksParams.value.stateBytes[i];
     }
-     console.log("打印："+frame);
-    // 发送到设备
     await useUserstore.hidDevice.sendReport(0x0, frame);
-   
-    
-    // 等待设备响应
     const response = await waitForResponse();
-    console.log(response);
-    
     const keyCode = `key-${row}-${col}`;
     dksStatus.value[keyCode] = true;
-
     if (response && response[0] === 0xAA && response[1] === 0x55) {
       ElMessage.success('DKS配置保存成功');
     } else {
       throw new Error('设备响应异常');
     }
   } catch (error) {
-    console.error('保存DKS配置失败:', error);
     ElMessage.error(`保存DKS配置失败: ${error.message}`);
   }
 };
 
-//清除dks
 const clearMatrix = async () => {
   if (!selectedDksKey.value) {
     ElMessage.warning('请先选择一个按键');
     return;
   }
-  const row = selectedDksKey.value.matrix[0];
-  const col = selectedDksKey.value.matrix[1];
-  const keycodes = selectedKey.value.map(item => {
-    // 如果该位置有键，通过矩阵坐标查找其rawValue；否则默认为0
-    if (item && item.matrix) {
-      // 遍历显示键盘布局，找到对应矩阵坐标的键
-      for (const displayRow of displayKeyboardLayout.value) {
-        const matchedKey = displayRow.find(k => 
-          k.type === 'key' && 
-          k.matrix[0] === item.matrix[0] && 
-          k.matrix[1] === item.matrix[1]
-        );
-        if (matchedKey) {
-          return matchedKey.rawValue; // 返回键的原始键码
-        }
-      }
-    }
-    return 0; // 未配置的位置默认为0
-  }); 
   try {
     const frame = new Uint8Array(32);
+    const row = selectedDksKey.value.matrix[0];
+    const col = selectedDksKey.value.matrix[1];
     
+    // 填充清除DKS的帧
     frame[0] = 0x37;     // funcCode
     frame[1] = 0x37;     // subCode
-    frame[2] = 0x32;     // 0x32 (清除DKS)
+    frame[2] = 0x32;     // 0x32 (DKS不生效)
     frame[3] = 0x10;     // dataLength
-    frame[4] = 0xFF;     // keyFlag (清除)
-    frame[5] = (row << 5) | (col & 0x1F);       // 行列坐标
+    frame[4] = 0xFF;     // keyFlag
+    frame[5] = (row << 5) | col;  // 行列坐标
     frame[6] = tier.value;        // 层
-    frame[7] = keycodes[0] & 0xFF;
-    frame[8] = keycodes[1] & 0xFF; 
-    frame[9] = keycodes[2] & 0xFF;
-    frame[10] = keycodes[3] & 0xFF;
     
-    // 发送到设备
+    // 其余字节保持为0
     await useUserstore.hidDevice.sendReport(0x0, frame);
-    
     const response = await waitForResponse();
+    
     const keyCode = `key-${row}-${col}`;
     dksStatus.value[keyCode] = false;
+    
     if (response && response[0] === 0xAA && response[1] === 0x55) {
-      ElMessage.success('DKS配置已清除');
+      ElMessage.success('DKS已清除');
+    } else {
+      throw new Error('设备响应异常');
     }
   } catch (error) {
-    console.error('清除DKS配置失败:', error);
-    ElMessage.error(`清除DKS配置失败: ${error.message}`);
+    ElMessage.error(`清除DKS失败: ${error.message}`);
   }
-};
-
-const onDragEnter = (e) => {
-  e.preventDefault();
-  e.target.classList.add('drag-over');
-};
-
-const onDragLeave = (e) => {
-  e.preventDefault();
-  e.target.classList.remove('drag-over');
 };
 
 // 修改handleDragEnd函数
 const handleDragEnd = (e) => {
   e.target.style.opacity = '1';
   e.target.style.transform = 'scale(1)';
-};
-
-const selectLeftCell = (index) => {
-  activeLeftIndex.value = index;
-  // 清除之前的高亮状态
-  displayKeyboardLayout.value.forEach(row => {
-    row.forEach(key => {
-      if (key.type === 'key') {
-        key.selectedForLeft = false;
-      }
-    });
-  });
 };
 
 // 将键盘键赋值给左侧选中的单元格
@@ -1856,8 +1663,6 @@ const assignKeyToLeft = (key) => {
       matrix: key.matrix
     };
     activeLeftIndex.value = null; // 重置选择状态
-    
-    // 更新UI
     displayKeyboardLayout.value.forEach(row => {
       row.forEach(k => {
         if (k.type === 'key') {
@@ -1883,15 +1688,760 @@ const unhighlightKey = (key) => {
   }
 };
 
+const isSegmentActive = (index) => {
+  return matrixData.value[index][index] === true;
+};
+
+const hasLineInSegment = (index) => {
+  return verticalLines.value.some(line => line.startSegment === index || line.endSegment === index);
+};
+
+const getSegmentLabel = (index) => {
+  const labels = ['↓ 0.4mm', '↓ 2.9mm', '↑ 2.9mm', '↑ 0.4mm'];
+  return labels[index];
+};
+
+const startVerticalDrawing = (event, segmentIndex) => {
+  event.preventDefault(); // 阻止默认行为
+  event.stopPropagation(); // 阻止事件冒泡
+  
+  if (!isVerticalDrawing.value) {
+    isVerticalDrawing.value = true;
+    startSegment.value = segmentIndex;
+    verticalLines.value = verticalLines.value.filter(line => 
+      line.startSegment !== segmentIndex
+    );
+  }
+};
+
+const handleSegmentHover = (segmentIndex) => {
+  if (isVerticalDrawing.value && startSegment.value !== null && segmentIndex > startSegment.value) {
+    drawVerticalConnection(startSegment.value, segmentIndex);
+  }
+};
+const drawVerticalConnection = (startSeg, endSeg) => {
+  const segmentHeight = 100;
+  const x = 56; // 调整x坐标（居中在粗直线上）
+  const startY = startSeg * segmentHeight + segmentHeight / 2;
+  const endY = endSeg * segmentHeight + segmentHeight / 2 - 40;
+  verticalLines.value = verticalLines.value.filter(line => 
+    line.startSegment !== startSeg
+  );
+  verticalLines.value.push({
+    x1: x,
+    y1: startY,
+    x2: x,
+    y2: endY,
+    startSegment: startSeg,
+    endSegment: endSeg
+  });
+  updateMatrixFromVerticalLines();
+  updateStateBytes();
+};
+
+
+const updateMatrixFromVerticalLines = () => {
+  matrixData.value = Array(4).fill().map(() => Array(4).fill(false));
+  verticalLines.value.forEach(line => {
+    const startRow = line.startSegment;
+    const endRow = line.endSegment;
+    for (let row = startRow; row <= endRow; row++) {
+      for (let col = startRow; col <= endRow; col++) {
+        if (row === col) {
+          matrixData.value[row][col] = true;
+        } else if (row < col) {
+          matrixData.value[row][col] = true;
+        }
+      }
+    }
+  });
+};
+
+const fetchDKSData = async () => {
+    const command = new Uint8Array(32);
+    command[0] = 0x38; // funcCode
+    command[1] = 0x38; // subCode
+    command[2] = 0x33; // DKS数据请求
+    await useUserstore.hidDevice.sendReport(0x0, command);
+    await waitForResponse();
+    const response = await waitForResponse();
+    if (response && response[0] === 0x28 && response[1] === 0x03) {
+      const keyFlag = response[4]; // 0x7F表示有DKS数据，0xFF表示无数据
+      const rowCol = response[5]; // 按键坐标
+      const layer = response[6]; // 层号
+      const keycodes = response.slice(7, 11); // 四个键码
+      const stateBytes = response.slice(11, 23); // 12个状态字节
+      const row = rowCol >> 5;
+      const col = rowCol & 0x1F;
+      const keyCode = `key-${row}-${col}`;
+      dksStatus.value[keyCode] = keyFlag === 0x7F;
+      if (keyFlag === 0x7F) {
+        for (let i = 0; i < 4; i++) {
+          if (keycodes[i] !== 0) {
+            selectedKey.value[i] = {
+              value: getKeycodeDisplayValue(keycodes[i]),
+              matrix: [row, col]
+            };
+          }
+        }
+        updateMatrixFromStateBytes(stateBytes);
+        updateConcaveLinesFromMatrix();
+      } else {
+        clearAll();
+      }
+    }
+};
+
+// 添加从矩阵数据更新凹形线的函数
+const updateConcaveLinesFromMatrix = () => {
+  concaveLines.value = [];
+  
+  // 定义四个点的位置
+  const points = [
+    { x: 100, y: 90 },    // 左上点 (0)
+    { x: 100, y: 230 },   // 左下点 (1)
+    { x: 200, y: 230 },   // 右下点 (2)
+    { x: 200, y: 90 }     // 右上点 (3)
+  ];
+  
+  // 根据矩阵数据生成凹形线
+  for (let startPoint = 0; startPoint < 4; startPoint++) {
+    for (let endPoint = startPoint + 1; endPoint < 4; endPoint++) {
+      if (matrixData.value[startPoint][endPoint]) {
+        // 添加从startPoint到endPoint的连线
+        if (startPoint === 0 && endPoint === 1) {
+          // 从上到下 (0->1)
+          concaveLines.value.push({
+            x1: points[0].x,
+            y1: points[0].y,
+            x2: points[1].x,
+            y2: points[1].y-45,
+            startPoint: startPoint,
+            endPoint: endPoint,
+            colorIndex: startPoint
+          });
+        } 
+        else if (startPoint === 1 && endPoint === 2) {
+          // 从左到右 (1->2)
+          concaveLines.value.push({
+            x1: points[1].x,
+            y1: points[1].y,
+            x2: points[2].x-45,
+            y2: points[2].y,
+            startPoint: startPoint,
+            endPoint: endPoint,
+            colorIndex: startPoint
+          });
+        } 
+        else if (startPoint === 2 && endPoint === 3) {
+          // 从下到上 (2->3)
+          concaveLines.value.push({
+            x1: points[2].x,
+            y1: points[2].y,
+            x2: points[3].x,
+            y2: points[3].y+35,
+            startPoint: startPoint,
+            endPoint: endPoint,
+            colorIndex: startPoint
+          });
+        }
+        else if (startPoint === 0 && endPoint === 2) {
+          // 先从上到下，再从左到右 (0->1->2)
+          concaveLines.value.push({
+            x1: points[0].x,
+            y1: points[0].y,
+            x2: points[1].x,
+            y2: points[1].y,
+            startPoint: startPoint,
+            endPoint: 1,
+            colorIndex: startPoint
+          });
+          concaveLines.value.push({
+            x1: points[1].x,
+            y1: points[1].y,
+            x2: points[2].x-45,
+            y2: points[2].y,
+            startPoint: 1,
+            endPoint: endPoint,
+            colorIndex: startPoint
+          });
+        }
+        else if (startPoint === 0 && endPoint === 3) {
+          // 先从上到下，再从左到右，再从下到上 (0->1->2->3)
+          concaveLines.value.push({
+            x1: points[0].x,
+            y1: points[0].y,
+            x2: points[1].x,
+            y2: points[1].y,
+            startPoint: startPoint,
+            endPoint: 1,
+            colorIndex: startPoint
+          });
+          concaveLines.value.push({
+            x1: points[1].x,
+            y1: points[1].y,
+            x2: points[2].x,
+            y2: points[2].y,
+            startPoint: 1,
+            endPoint: 2,
+            colorIndex: startPoint
+          });
+          concaveLines.value.push({
+            x1: points[2].x,
+            y1: points[2].y,
+            x2: points[3].x,
+            y2: points[3].y+35,
+            startPoint: 2,
+            endPoint: endPoint,
+            colorIndex: startPoint
+          });
+        }
+        else if (startPoint === 1 && endPoint === 3) {
+          concaveLines.value.push({
+            x1: points[1].x,
+            y1: points[1].y,
+            x2: points[2].x,
+            y2: points[2].y,
+            startPoint: 1,
+            endPoint: 2,
+            colorIndex: startPoint
+          });
+          concaveLines.value.push({
+            x1: points[2].x,
+            y1: points[2].y,
+            x2: points[3].x,
+            y2: points[3].y+35,
+            startPoint: 2,
+            endPoint: endPoint,
+            colorIndex: startPoint
+          });
+        }
+      }
+    }
+  }
+};
+
+// 添加DKS拖拽开始处理函数
+const handleDksDragStart = (e, key) => {
+  if (key.type !== 'key') return;
+  const keyData = JSON.stringify({
+    value: key.value,
+    matrix: key.matrix,
+    source: 'display-keyboard'
+  });
+  e.dataTransfer.setData('application/json', keyData);
+  e.target.style.opacity = '0.5';
+};
+
+// 添加凹形区域拖拽放置处理函数
+const onConcaveDrop = (e, index) => {
+  e.preventDefault();
+  if (activeTab.value !== 'dks') return;
+  
+  try {
+    const keyData = JSON.parse(e.dataTransfer.getData('application/json'));
+    if (keyData.source === 'display-keyboard') {
+      selectedKey.value[index] = {
+        value: keyData.value,
+        matrix: keyData.matrix
+      };
+      updateStateBytes();
+    }
+  } catch (error) {
+    console.error('拖拽数据处理错误:', error);
+  }
+};
+
+const updateMatrixFromStateBytes = (stateBytes) => {
+  matrixData.value = Array(4).fill().map(() => Array(4).fill(false));
+  
+  // 解析stateBytes，填充matrixData
+  for (let virtualKey = 0; virtualKey < 4; virtualKey++) {
+    const bitShift = virtualKey * 2;
+    for (let row = 0; row < 4; row++) {
+      const stateByteIndex = row * 3;
+      
+      // 检查水平连接
+      if ((stateBytes[stateByteIndex] & (0x3 << bitShift)) !== 0) {
+        matrixData.value[row][row] = true;
+      }
+      
+      // 检查垂直连接的起点
+      if ((stateBytes[stateByteIndex + 1] & (0x3 << bitShift)) !== 0) {
+        // 查找垂直连接的终点
+        for (let endRow = row + 1; endRow < 4; endRow++) {
+          if ((stateBytes[endRow * 3 + 2] & (0x3 << bitShift)) !== 0) {
+            // 标记从row到endRow的所有点
+            for (let r = row; r <= endRow; r++) {
+              matrixData.value[r][r] = true;
+            }
+            
+            // 标记连接线
+            for (let r = row; r < endRow; r++) {
+              matrixData.value[r][r+1] = true;
+            }
+            break;
+          }
+        }
+      }
+    }
+  }
+};
+
+
 // 添加事件监听器，在鼠标松开时停止绘制
 onMounted(() => {
   window.addEventListener('mouseup', stopDrawing);
+  // 添加鼠标移动事件监听
+  window.addEventListener('mousemove', handleMouseMove);
+});
+onUnmounted(() => {
+  window.removeEventListener('mouseup', stopDrawing);
+  window.removeEventListener('mousemove', handleMouseMove);
+});
+const handleMouseMove = (e) => {
+  if (isVerticalDrawing.value && startSegment.value !== null) {
+    // 获取鼠标位置并计算悬停的段索引
+    const container = document.querySelector('.vertical-matrix-container');
+    if (container) {
+      const rect = container.getBoundingClientRect();
+      const y = e.clientY - rect.top;
+      const segmentIndex = Math.floor(y / 100); // 每个段高度为100px
+      
+      if (segmentIndex >= 0 && segmentIndex < 4 && segmentIndex > startSegment.value) {
+        handleSegmentHover(segmentIndex);
+      }
+    }
+  }
+};
+
+// 选择SOCD键
+const selectSocdKey = (index) => {
+  selectingSocdKeyIndex.value = index;
+  ElMessage.info('请从上方键盘选择一个按键');
+};
+
+// 移除已选键
+const removeKey = (index) => {
+  socdKeys.value[index] = null;
+};
+
+// 应用SOCD设置 - 根据图片修正协议
+const applySocd = async () => {
+  if (!socdKeys.value[0] || !socdKeys.value[1]) {
+    ElMessage.warning('请选择两个按键');
+    return;
+  }
+    const command = new Uint8Array(32);
+    command[0] = 0x37; // 功能码
+    command[1] = 0x38; // SOCD子码
+    command[2] = 0x31; // SOCD生效
+    command[3] = 0x20; // 固定值
+    command[4] = 0x7F;
+    const row1 = socdKeys.value[0].row;
+    const col1 = socdKeys.value[0].col;
+    command[5] = (row1 << 5) | col1;
+    const row2 = socdKeys.value[1].row;
+    const col2 = socdKeys.value[1].col;
+    command[6] = (row2 << 5) | col2;
+    command[7] = tier.value;
+    command[8] = selectedSocdMode.value;
+    for (let i = 9; i < 16; i++) {
+      command[i] = 0x00;
+    }
+    await useUserstore.hidDevice.sendReport(0x0, command);
+    const response = await waitForResponse();
+    if (response && response[0] === 0xAA && response[1] === 0x55) {
+      const keyCode1 = `key-${row1}-${col1}`;
+      const keyCode2 = `key-${row2}-${col2}`;
+      socdStatus.value[keyCode2] = true;
+      socdStatus.value[keyCode1] = true;      
+      ElMessage.success('SOCD设置成功');
+    }
+};
+
+const onSocdDragEnter = (e, index) => {
+  e.preventDefault();
+  e.target.classList.add('drag-over');
+};
+
+// 处理SOCD区域的拖拽离开
+const onSocdDragLeave = (e, index) => {
+  e.preventDefault();
+  e.target.classList.remove('drag-over');
+};
+
+const initSocd = async () => {
+    const command = new Uint8Array(32);
+    command[0] = 0x38; // 功能码
+    command[1] = 0x38; // 子码
+    command[2] = 0x34; // SOCD查询
+    await useUserstore.hidDevice.sendReport(0x0, command);
+    await waitForResponse();
+    let response = await waitForResponse();
+    if (response && response[0] === 0x28 && response[1] === 0x04) {
+      const keyFlag = response[4]; // 0x7F表示有SOCD数据，0xFF表示无数据
+      const rowCol1 = response[5];
+      const rowCol2 = response[6];
+      const layer = response[7];  // 层号
+      const socdType = response[8]; // SOCD类型 (字节8)
+      const row1 = rowCol1 >> 5;
+      const col1 = rowCol1 & 0x1F;
+      const row2 = rowCol2 >> 5;
+      const col2 = rowCol2 & 0x1F;
+      const keyCode1 = `key-${row1}-${col1}`;
+      const keyCode2 = `key-${row2}-${col2}`;
+      socdStatus.value[keyCode1] = keyFlag === 0x7F;
+      socdStatus.value[keyCode2] = keyFlag === 0x7F;
+      if (keyFlag === 0x7F) {
+        selectedSocdMode.value = socdType;
+        let key1Value = '';
+        let key2Value = '';
+        for (const row of keyboardLayout.value) {
+          for (const key of row) {
+            if (key.type === 'key') {
+              if (key.matrix[0] === row1 && key.matrix[1] === col1) {
+                key1Value = key.values[tier.value] || '';
+              }
+              if (key.matrix[0] === row2 && key.matrix[1] === col2) {
+                key2Value = key.values[tier.value] || '';
+              }
+            }
+          }
+        }
+        socdKeys.value = [
+          { 
+            value: key1Value,
+            matrix: [row1, col1],
+            row: row1,
+            col: col1
+          },
+          { 
+            value: key2Value,
+            matrix: [row2, col2],
+            row: row2,
+            col: col2
+          }
+        ];
+      } else {
+        socdKeys.value = [null, null];
+        selectedSocdMode.value = 0x1;
+      }
+    }
+};
+
+const onSocdDrop = (e, index) => {
+  e.preventDefault();
+  if (activeTab.value !== 'socd') return;
+    const keyData = JSON.parse(e.dataTransfer.getData('application/json'));
+    if (keyData.source === 'main-keyboard') {
+      const otherIndex = index === 0 ? 1 : 0;
+      if (socdKeys.value[otherIndex] && 
+          socdKeys.value[otherIndex].matrix.join(',') === keyData.matrix.join(',')) {
+        ElMessage.warning('不能选择相同的键作为SOCD对');
+        return;
+      }
+      
+      socdKeys.value[index] = {
+        value: keyData.value,
+        matrix: keyData.matrix,
+        row: keyData.matrix[0],
+        col: keyData.matrix[1]
+      };
+      e.target.classList.remove('drag-over');
+    }
+};
+
+// 清除SOCD设置 - 根据图片修正协议
+const clearSocd = async () => {
+  if (!socdKeys.value[0] || !socdKeys.value[1]) {
+    ElMessage.warning('请先选择两个按键');
+    return;
+  }
+  try {
+    const command = new Uint8Array(32);
+    // 根据图片设置协议头
+    command[0] = 0x37; // 功能码
+    command[1] = 0x38; // SOCD子码
+    command[2] = 0x32; // SOCD清除
+    command[3] = 0x20; // 固定值
+    command[4] = 0xFF;
+    const row1 = socdKeys.value[0].row;
+    const col1 = socdKeys.value[0].col;
+    command[5] = (row1 << 5) | col1;
+    const row2 = socdKeys.value[1].row;
+    const col2 = socdKeys.value[1].col;
+    command[6] = (row2 << 5) | col2;
+    command[7] = tier.value;
+    command[8] = 0x00;
+    for (let i = 9; i < 16; i++) {
+      command[i] = 0x00;
+    }
+    await useUserstore.hidDevice.sendReport(0x0, command);
+    const response = await waitForResponse();
+    if (response && response[0] === 0xAA && response[1] === 0x55) {
+      const keyCode1 = `key-${row1}-${col1}`;
+      const keyCode2 = `key-${row2}-${col2}`;
+      socdStatus.value = {
+        ...socdStatus.value,
+        [keyCode1]: false,
+        [keyCode2]: false
+      };
+      keyboardLayout.value.forEach(row => {
+        row.forEach(key => {
+          if (key.type === 'key') {
+            const keyCode = key.code;
+            if (keyCode === keyCode1 || keyCode === keyCode2) {
+              key.hasSocd = false;
+            }
+          }
+        });
+      });
+      socdKeys.value = [null, null];
+      ElMessage.success('SOCD已清除');
+    } else {
+      throw new Error('设备响应异常');
+    }
+  } catch (error) {
+    ElMessage.error(`清除SOCD失败: ${error.message}`);
+  }
+};
+
+watch(activeTab, (newTab) => {
+  if (newTab === 'spcd') {
+    selectingSocdKeyIndex.value = null;
+  }
+});
+
+
+
+// 检查点是否激活
+const isPointActive = (index) => {
+  return matrixData.value[index][index] === true;
+};
+
+// 开始凹形绘图
+const startConcaveDrawing = (event, pointIndex) => {
+  event.preventDefault();
+  event.stopPropagation();
+  
+  if (!isConcaveDrawing.value) {
+    isConcaveDrawing.value = true;
+    startConcavePoint.value = pointIndex;
+    
+    // 清除从该点出发的所有线段
+    concaveLines.value = concaveLines.value.filter(line => 
+      line.startPoint !== pointIndex
+    );
+  }
+};
+
+// 处理凹形区域的鼠标移动
+const handleConcaveMouseMove = (e) => {
+  if (isConcaveDrawing.value && startConcavePoint.value !== null) {
+    // 获取鼠标位置并计算悬停的点索引
+    const container = document.querySelector('.concave-matrix-container');
+    if (container) {
+      const rect = container.getBoundingClientRect();
+      const x = e.clientX - rect.left;
+      const y = e.clientY - rect.top;
+      
+      // 判断鼠标悬停在哪个点上
+      let hoverPoint = null;
+      
+      // 左上点区域
+      if (x < rect.width / 2 && y < rect.height / 2 && startConcavePoint.value !== 0) {
+        hoverPoint = 0;
+      }
+      // 左下点区域
+      else if (x < rect.width / 2 && y > rect.height / 2 && startConcavePoint.value !== 1) {
+        hoverPoint = 1;
+      }
+      // 右下点区域
+      else if (x > rect.width / 2 && y > rect.height / 2 && startConcavePoint.value !== 2) {
+        hoverPoint = 2;
+      }
+      // 右上点区域
+      else if (x > rect.width / 2 && y < rect.height / 2 && startConcavePoint.value !== 3) {
+        hoverPoint = 3;
+      }
+      
+      if (hoverPoint !== null && hoverPoint > startConcavePoint.value) {
+        drawConcaveConnection(startConcavePoint.value, hoverPoint);
+      }
+    }
+  }
+};
+
+// 绘制凹形连接
+const drawConcaveConnection = (startPoint, endPoint) => {
+  // 定义四个点的位置
+  const points = [
+    { x: 100, y: 90 },    // 左上点 (0)
+    { x: 100, y: 230 },   // 左下点 (1)
+    { x: 200, y: 230 },  // 右下点 (2)
+    { x: 200, y: 90 }    // 右上点 (3)
+  ];
+  
+  // 清除从起点出发的所有线段
+  concaveLines.value = concaveLines.value.filter(line => 
+    line.startPoint !== startPoint
+  );
+  
+  // 添加新线段
+  if (startPoint === 0 && endPoint === 1) {
+    // 从上到下 (0->1)
+    concaveLines.value.push({
+      x1: points[0].x,
+      y1: points[0].y,
+      x2: points[1].x,
+      y2: points[1].y-45,
+      startPoint: startPoint,
+      endPoint: endPoint,
+      colorIndex: startPoint
+    });
+  } 
+  else if (startPoint === 1 && endPoint === 2) {
+    // 从左到右 (1->2)
+    concaveLines.value.push({
+      x1: points[1].x,
+      y1: points[1].y,
+      x2: points[2].x-45,
+      y2: points[2].y,
+      startPoint: startPoint,
+      endPoint: endPoint,
+      colorIndex: startPoint
+    });
+  } 
+  else if (startPoint === 2 && endPoint === 3) {
+    // 从下到上 (2->3)
+    concaveLines.value.push({
+      x1: points[2].x,
+      y1: points[2].y,
+      x2: points[3].x,
+      y2: points[3].y+35,
+      startPoint: startPoint,
+      endPoint: endPoint,
+      colorIndex: startPoint
+    });
+  }
+  else if (startPoint === 0 && endPoint === 2) {
+    // 先从上到下，再从左到右 (0->1->2)
+    concaveLines.value.push({
+      x1: points[0].x,
+      y1: points[0].y,
+      x2: points[1].x,
+      y2: points[1].y,
+      startPoint: startPoint,
+      endPoint: 1,
+      colorIndex: startPoint
+    });
+    concaveLines.value.push({
+      x1: points[1].x,
+      y1: points[1].y,
+      x2: points[2].x-45,
+      y2: points[2].y,
+      startPoint: 1,
+      endPoint: endPoint,
+      colorIndex: startPoint
+    });
+  }
+  else if (startPoint === 0 && endPoint === 3) {
+    // 先从上到下，再从左到右，再从下到上 (0->1->2->3)
+    concaveLines.value.push({
+      x1: points[0].x,
+      y1: points[0].y,
+      x2: points[1].x,
+      y2: points[1].y,
+      startPoint: startPoint,
+      endPoint: 1,
+      colorIndex: startPoint
+    });
+    concaveLines.value.push({
+      x1: points[1].x,
+      y1: points[1].y,
+      x2: points[2].x,
+      y2: points[2].y,
+      startPoint: 1,
+      endPoint: 2,
+      colorIndex: startPoint
+    });
+    concaveLines.value.push({
+      x1: points[2].x,
+      y1: points[2].y,
+      x2: points[3].x,
+      y2: points[3].y+35,
+      startPoint: 2,
+      endPoint: endPoint,
+      colorIndex: startPoint
+    });
+  }
+  else if (startPoint === 1 && endPoint === 3) {
+    concaveLines.value.push({
+      x1: points[1].x,
+      y1: points[1].y,
+      x2: points[2].x,
+      y2: points[2].y,
+      startPoint: 1,
+      endPoint: 2,
+      colorIndex: startPoint
+    });
+    concaveLines.value.push({
+      x1: points[2].x,
+      y1: points[2].y,
+      x2: points[3].x,
+      y2: points[3].y+35,
+      startPoint: 2,
+      endPoint: endPoint,
+      colorIndex: startPoint
+    });
+  }
+  updateMatrixFromConcaveLines();
+  updateStateBytes();
+};
+
+// 根据凹形线段更新矩阵
+const updateMatrixFromConcaveLines = () => {
+  matrixData.value = Array(4).fill().map(() => Array(4).fill(false));
+  
+  concaveLines.value.forEach(line => {
+    const startRow = line.startPoint;
+    const endRow = line.endPoint;
+    
+    for (let row = startRow; row <= endRow; row++) {
+      for (let col = startRow; col <= endRow; col++) {
+        if (row === col) {
+          matrixData.value[row][col] = true;
+        } else if (row < col) {
+          matrixData.value[row][col] = true;
+        }
+      }
+    }
+  });
+};
+
+// 停止绘图
+const stopDrawing = () => {
+  isDrawing.value = false;
+  isVerticalDrawing.value = false;
+  isConcaveDrawing.value = false;
+  startCell.value = null;
+  startSegment.value = null;
+  startConcavePoint.value = null;
+};
+
+// 在mounted中添加事件监听
+onMounted(() => {
+  window.addEventListener('mouseup', stopDrawing);
+  window.addEventListener('mousemove', handleMouseMove);
+  window.addEventListener('mousemove', handleConcaveMouseMove);
 });
 
 onUnmounted(() => {
   window.removeEventListener('mouseup', stopDrawing);
+  window.removeEventListener('mousemove', handleMouseMove);
+  window.removeEventListener('mousemove', handleConcaveMouseMove);
 });
-
 </script>
 
 <style scoped>
@@ -2410,6 +2960,7 @@ onUnmounted(() => {
   color: #fff;
 }
 .left-cavnos {
+  display: flex;
   width: 30%;
   padding-top: 5px;
   border-radius: 8px;
@@ -2418,32 +2969,11 @@ onUnmounted(() => {
 }
 
 .dks-matrix-container h3 {
-  margin-top: 0;
+  margin-top: -10px;
   color: #fff;
   text-align: center;
   margin-bottom: 15px;
   font-size: 16px;
-}
-
-.property-labels {
-  display: flex;
-  margin-left: 65px;
-  margin-bottom: 10px;
-}
-
-.row-label {
-  user-select: none;
-  width: 40px;
-  height: 30px;
-  margin-left: 5px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: #fff;
-  font-size: 14px;
-  background-color: #444;
-  border-radius: 4px;
-  font-weight: bold;
 }
 
 .key[draggable="true"] {
@@ -2456,73 +2986,14 @@ onUnmounted(() => {
   transform: scale(0.95);
 }
 
-.drop-zone {
-  width: 100%;
-  height: 100%;
-  border: 2px dashed #73c1f1;
-  border-radius: 4px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  font-size: 10px;
-  color: #73c1f1;
-  transition: all 0.2s;
-}
-
-.drop-zone.drag-over {
-  border-color: #30a9f5;
-  background-color: rgba(115, 193, 241, 0.2);
-  transform: scale(1.05);
-}
-
-.dropped-key {
-  width: 100%;
-  height: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background-color: #4e7ae4;
-  border-radius: 4px;
-  color: white;
-  font-weight: bold;
-  font-size: 14px;
-}
-
 /* 添加拖拽时的视觉效果 */
 .dks-keyboard-popup .keyboard-display .key:active[draggable="true"] {
   opacity: 0.7;
   transform: scale(0.95);
 }
 
-.drop-zone:hover,
-.drop-zone.dragover {
-  border-color: #30a9f5;
-  background-color: rgba(115, 193, 241, 0.1);
-}
-
-/* 放置键后的样式 */
-.row-label span:not(.drop-zone) {
-  width: 100%;
-  height: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background-color: #4e7ae4;
-  border-radius: 4px;
-  color: white;
-  font-weight: bold;
-}
-
 .matrix-grid {
   display: flex;
-}
-
-.row-labels {
-  width: 60px;
-  display: flex;
-  flex-direction: column;
-  margin-right: 10px;
 }
 
 .property-label {
@@ -2591,13 +3062,15 @@ onUnmounted(() => {
 }
 
 .matrix-controls {
-  margin-top: -15px;
+  margin-left: -20px;
+  margin-right: 20px;
 }
 
 .matrix-btn {
   padding: 8px 12px;
   margin-top: 10px;
   margin-left: 20px;
+  width: 100px;
   background-color: #444;
   color: white;
   border: none;
@@ -2619,11 +3092,6 @@ onUnmounted(() => {
   background-color: #16658a;
 }
 
-.row-label.active {
-  border: 2px solid #73c1f1;
-  box-shadow: 0 0 18px rgba(115, 193, 241, 0.5);
-}
-
 /* 键盘键选中状态 */
 .key.selected-for-left {
   background-color: #179bed !important;
@@ -2638,13 +3106,468 @@ onUnmounted(() => {
   box-shadow: 0 0 5px rgba(255, 255, 255, 0.5);
 }
 
-/* 点击区域提示 */
-.drop-zone {
+.vertical-matrix-container {
+  position: relative;
+  width: 120px;
+  height: 400px;
+  margin-left: 20px;
+}
+
+.vertical-line {
+  position: absolute;
+  left: 50px;
+  top: 0;
+  width: 40px;
+  height: 100%;
+  border: 1px solid #ccc;
+  background: rgba(148, 148, 148, 0.2);
+  border-radius: 60px;
+  z-index: 1; /* 确保背景在最下层 */
+}
+
+.line-segment {
+  position: absolute;
+  width: 120px;
+  height: 100px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  cursor: pointer;
+  transition: all 0.3s ease;
+  padding: 0 10px;
+  user-select: none;
+  z-index: 3; /* 确保分段内容在线条上方 */
+}
+
+.line-segment:nth-child(1) { top: 0; }
+.line-segment:nth-child(2) { top: 100px; }
+.line-segment:nth-child(3) { top: 200px; }
+.line-segment:nth-child(4) { top: 300px; }
+
+.segment-circle {
+  margin-left: 0px;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background-color: #666;
+  transition: all 0.3s ease;
+  flex-shrink: 0;
+  border: 3px solid transparent;
+  position: relative;
+  z-index: 4;
+}
+
+.line-segment.active .segment-circle {
+  box-shadow: 0 0 12px currentColor;
+  border: 3px solid white;
+  animation: pulse 10s infinite;
+}
+
+.line-segment:not(.active) .segment-circle {
+  box-shadow: none;
+  border: 3px solid transparent;
+}
+
+.line-segment:nth-child(1) .segment-circle {
+  background-color: #ff6b6b;
+}
+.line-segment:nth-child(2) .segment-circle {
+  background-color: #4ecdc4;
+}
+.line-segment:nth-child(3) .segment-circle {
+  background-color: #ffe66d;
+}
+.line-segment:nth-child(4) .segment-circle {
+  background-color: #6b5b95;
+}
+
+/* 激活状态的颜色加深 */
+.line-segment:nth-child(1).active .segment-circle {
+  background-color: #ff4757;
+}
+.line-segment:nth-child(2).active .segment-circle {
+  background-color: #2bcbba;
+}
+.line-segment:nth-child(3).active .segment-circle {
+  background-color: #ffd32a;
+}
+.line-segment:nth-child(4).active .segment-circle {
+  background-color: #546de5;
+}
+
+@keyframes pulse {
+  0% { transform: scale(1); }
+  50% { transform: scale(1.1); }
+  100% { transform: scale(1); }
+}
+
+.segment-label {
+  position: absolute;
+  left: 45px;
+  color: #ccc;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.vertical-lines-layer {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  margin-left: 13px;
+  pointer-events: none;
+  z-index: 1; /* 确保线条在圆点下方 */
+}
+
+.vertical-lines-layer line {
+  filter: drop-shadow(0 0 2px rgba(0, 0, 0, 0.5));
+}
+
+.line-color-0 { 
+  stroke: #ff6b6b; 
+  stroke-width: 30; 
+  stroke-linecap: round;
+}
+.line-color-1 { 
+  stroke: #4ecdc4; 
+  stroke-width: 30;
+  stroke-linecap: round;
+}
+.line-color-2 { 
+  stroke: #ffe66d; 
+  stroke-width: 30;
+  stroke-linecap: round;
+}
+.line-color-3 { 
+  stroke: #6b5b95; 
+  stroke-width: 30;
+  stroke-linecap: round;
+}
+
+.segment-container {
+  position: relative;
+  width: 40px;
+  height: 40px;
+  margin-left: -10px;
+  z-index: 3; 
+}
+
+.segment-circle {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background-color: #666;
+  transition: all 0.3s ease;
+  flex-shrink: 0;
+  border: 3px solid transparent;
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
-  color: #73c1f1;
+}
+
+.key-value-display {
+  color: white;
   font-size: 12px;
+  font-weight: bold;
+  text-align: center;
+  z-index: 2;
+}
+
+.remove-btn {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background-color: #ff4757;
+  color: white;
+  font-size: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   cursor: pointer;
+  z-index: 3;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+  transition: all 0.2s;
+}
+
+.remove-btn:hover {
+  transform: scale(1.2);
+  background-color: #ff6b6b;
+}
+
+.line-segment.drag-over {
+  transform: scale(1.1);
+}
+
+
+
+.socd-container {
+  display: flex;
+  height: 100%;
+  padding: 20px;
+  color: white;
+}
+
+.socd-content {
+  flex-direction: column;
+  gap: 20px;
+}
+
+.selected-keys {
+  justify-content: center;
+  margin: -10px 0;
+}
+.key-text{
+  margin-bottom: 10px;
+  margin-left: 40px;
+  span{
+    font-size: 20px;
+  }
+}
+
+.key-pair {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+}
+
+.key-display {
+  width: 100px;
+  height: 50px;
+  background-color: #444;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  cursor: pointer;
+  transition: all 0.3s;
+  border: 2px solid #666;
+  font-size: 16px;
+}
+
+.key-display.active {
+  background-color: #555;
+  border-color: #30a9f5;
+  color: white;
+}
+
+.key-display:hover {
+  background-color: #555;
+}
+
+.connector {
+  font-size: 20px;
+  color: white;
+}
+
+.remove-key {
+  position: absolute;
+  top: -8px;
+  right: -8px;
+  width: 20px;
+  height: 20px;
+  background-color: #ff4757;
+  color: white;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.remove-key:hover {
+  transform: scale(1.1);
+}
+
+/* 模式选择样式 */
+.mode-selection {
+  width: 300px;
+  display: flex;
+  align-items: center;
+  text-align: left;
+  gap: 10px;
+  margin: 20px 0;
+}
+
+.mode-selection label {
+  width: 80px;
+  font-size: 20px;
+}
+
+/* 操作按钮样式 */
+.actions {
+  display: flex;
+  text-align: left;
+  gap: 10px;
+}
+
+.btn {
+  padding: 5px 52px;
+  border: none;
+  border-radius: 6px;
+  font-size: 18px;
+  cursor: pointer;
+  transition: all 0.3s;
+}
+
+.btn.apply {
+  background-color: #1e81b0;
+  color: white;
+}
+
+.btn.apply:hover {
+  background-color: #16658a;
+}
+
+.btn.clear {
+  background-color: #ff4757;
+  color: white;
+}
+
+.btn.clear:hover {
+  background-color: #ff6b6b;
+}
+
+.key-display.drag-over {
+  background-color: #30a9f5 !important;
+  border-color: #ffffff !important;
+  transform: scale(1.05);
+}
+
+/* 键盘键拖拽样式 */
+.key[draggable="true"] {
+  cursor: grab;
+}
+
+.key[draggable="true"]:active {
+  cursor: grabbing;
+}
+.key-display.selecting {
+  animation: pulse-border 1s infinite;
+  border-color: #30a9f5 !important;
+}
+
+@keyframes pulse-border {
+  0% { box-shadow: 0 0 0 0 rgba(48, 169, 245, 0.7); }
+  70% { box-shadow: 0 0 0 10px rgba(48, 169, 245, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(48, 169, 245, 0); }
+}
+
+/* 添加键盘键选中状态样式 */
+.keyboard-container .key.selected-socd {
+  box-shadow: 0 0 0 2px #30a9f5;
+  transform: scale(1.05);
+  z-index: 10;
+}
+
+.concave-matrix-container {
+  margin-top: -40px;
+  margin-left: -40px;
+  position: relative;
+  width: 300px;
+  height: 300px;
+}
+
+.concave-lines-layer {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.concave-lines-layer line {
+  stroke-width: 30;
+  stroke-linecap: round;
+}
+
+.line-color-0 { stroke: #ff6b6b; }
+.line-color-1 { stroke: #4ecdc4; }
+.line-color-2 { stroke: #ffe66d; }
+.line-color-3 { stroke: #6b5b95; }
+
+.concave-points-container {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+
+.concave-point {
+  position: absolute;
+  width: 200px;
+  height: 150px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.3s ease;
+  z-index: 3;
+}
+
+.point-top-left {
+  top: 0;
+  left: 0;
+}
+
+.point-bottom-left {
+  bottom: 0;
+  left: 0;
+}
+
+.point-bottom-right {
+  bottom: 0;
+  right: 0;
+}
+
+.bgpage{
+  position:absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 50%;
+  height: 70%;
+  border: 50px solid #cccccc;
+  border-top: none;
+  border-radius: 0 0 20px 20px;
+ z-index:1;
+}
+
+.point-top-right {
+  top: 0;
+  right: 0;
+}
+
+.point-circle {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.3s ease;
+  border: 3px solid transparent;
+  position: relative;
+}
+
+.concave-point.active .point-circle {
+  box-shadow: 0 0 12px currentColor;
+  border: 3px solid white;
+  animation: pulse 1.5s infinite;
+}
+
+.point-label {
+  color: #ccc;
+  font-size: 12px;
+  text-align: center;
 }
 </style>

@@ -212,7 +212,7 @@ const sendHIDData = async () => {
       receivedData.value = Array.from(data)
         .map(byte => byte.toString(16).padStart(2, '0'))
         .join(' ')
-    })
+    })    
 }
 
 const sendSpecificCommand = async () => {

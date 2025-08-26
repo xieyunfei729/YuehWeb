@@ -12,7 +12,7 @@
                 <el-tag class="nav-tag" @click="navigate('macro')">{{ '宏定义' }}</el-tag>
                 <el-tag class="nav-tag" @click="navigate('lamp')">{{ '灯光' }}</el-tag>
                 <el-tag class="nav-tag" @click="navigate('magnetism')">{{ '磁轴' }}</el-tag>
-                <el-tag class="nav-tag" @click="navigate('Text')">{{ '测试' }}</el-tag>
+                <!-- <el-tag class="nav-tag" @click="navigate('Text')">{{ '测试' }}</el-tag> -->
                 <el-tag class="nav-tag" @click="navigate('seting')">{{ '设置' }}</el-tag>
             </div>
             <div class="state">

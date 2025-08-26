@@ -128,7 +128,6 @@ const handlePointClick = (pointKey) => {
   
   /* 调整旋转原点，使弯曲围绕Z点展开 */
   transform-origin: left center;
-  
   z-index: 50;
 }
 
