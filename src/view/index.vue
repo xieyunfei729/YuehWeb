@@ -24,8 +24,8 @@
           </el-button>
           {{ deviceStatus }}
         </div>
-        <el-alert title="需要手动连接一次设备才能启用自动连接" type="info" :closable="false"
-        show-icon style="margin-top: 10px;" />
+        <!-- <el-alert title="需要手动连接一次设备才能启用自动连接" type="info" :closable="false"
+        show-icon style="margin-top: 10px;" /> -->
       </el-card>
     </el-dialog>
     <div class="common-layout">
@@ -57,7 +57,7 @@ const connectDevice = async () => {
     isConnected.value = true;
     deviceStatus.value = "正在请求设备..."
     const devices = await navigator.hid.requestDevice({
-        filters: [{ usagePage: 65376, usage: 97 }]
+        filters: [{ usagePage: 65376, usage: 97 },{ usagePage: 0xda10, usage: 0x18 }]
     })
     if (devices.length === 0) {
       deviceStatus.value = "未选择任何设备"

@@ -62,12 +62,9 @@ const statusText = computed(() => {
   return !useUserstore.isConnecting ? useUserstore.keyboard.name : '未连接'
 })
 
-
-// 处理连接状态点击
-const handleConnectionClick = async () => {
-  // if (isChecking.value) return
-  // router.push('/'+value)
-}
+onMounted(() => {
+  router.push('/'+'home')
+});
 
 </script>
 

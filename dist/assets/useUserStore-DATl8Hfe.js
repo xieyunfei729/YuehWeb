@@ -1,1 +1,0 @@
-import{A as t}from"./index-DkHSCqcM.js";const i=()=>({hidDevice:"",maxtier:"",name:"",isConnecting:!0,keyboard:""}),a=t("User",{state:()=>({hidDevice:"",init:!0,maxtier:"",name:"",isConnecting:!0,keyboard:""}),actions:{reset(){const e=i();this.$patch(e)}}});export{a as u};

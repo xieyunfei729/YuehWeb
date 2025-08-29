@@ -65,14 +65,16 @@
               <template v-else-if="activeTab === 'dks'">
                 <div  class="calibration-params">
                   <div class="key-value">{{ key.values[tier] }}</div>
-                  <div v-if="dksStatus[key.code]" class="dks-indicator">DKS</div>
+                  <div v-if="dksStatus[key.code] === 1" class="dks-indicator">DKS1</div>
+                  <div v-if="dksStatus[key.code] === 2" class="dks-indicator">DKS2</div>
                 </div>
               </template>
 
               <template v-else-if="activeTab === 'socd'">
                 <div  class="calibration-params">
                   <div class="key-value">{{ key.values[tier] }}</div>
-                  <div v-if="socdStatus[key.code]" class="dks-indicator">SOCD</div>
+                  <div v-if="socdStatus[key.code] === 1" class="dks-indicator">SOCD1</div>
+                  <div v-if="socdStatus[key.code] === 2" class="dks-indicator">SOCD2</div>
                 </div>
               </template>
               <template v-else>
@@ -242,6 +244,7 @@
                       @mousedown="startConcaveDrawing($event, 0)"
                       @drop="onConcaveDrop($event, 0)"
                       @dragover.prevent
+                      @mouseup="stopDrawing"
                     >
                       <div class="point-circle" :style="{ backgroundColor: getCircleColor(0) }">
                         <div v-if="selectedKey[0].value" class="key-value-display">
@@ -258,6 +261,7 @@
                       @mousedown="startConcaveDrawing($event, 1)"
                       @drop="onConcaveDrop($event, 1)"
                       @dragover.prevent
+                      @mouseup="stopDrawing"
                     >
                       <div class="point-circle" :style="{ backgroundColor: getCircleColor(1) }">
                         <div v-if="selectedKey[1].value" class="key-value-display">
@@ -274,6 +278,7 @@
                       @mousedown="startConcaveDrawing($event, 2)"
                       @drop="onConcaveDrop($event, 2)"
                       @dragover.prevent
+                      @mouseup="stopDrawing"
                     >
                       <div class="point-circle" :style="{ backgroundColor: getCircleColor(2) }">
                         <div v-if="selectedKey[2].value" class="key-value-display">
@@ -292,6 +297,7 @@
                       @mousedown="startConcaveDrawing($event, 3)"
                       @drop="onConcaveDrop($event, 3)"
                       @dragover.prevent
+                      @mouseup="stopDrawing"
                     >
                       <div class="point-circle" :style="{ backgroundColor: getCircleColor(3) }">
                         <div v-if="selectedKey[3].value" class="key-value-display">
@@ -497,6 +503,10 @@ const selectingSocdKeyIndex = ref(null);
 const concaveLines = ref([]);
 const isConcaveDrawing = ref(false);
 const startConcavePoint = ref(null);
+const countconve = ref([]);
+const countsocd = ref([]);
+const countkey = ref([]);
+const countkeysocd = ref([]);
 
 const tabs = [
   { id: 'switch', label: '轴体' },
@@ -1132,49 +1142,6 @@ const saveChanges = async () => {
   }
 };
 
-const allowDrop = (e, index) => {
-  e.preventDefault();
-  const segmentEl = e.currentTarget.closest('.line-segment');
-  if (segmentEl) {
-    segmentEl.classList.add('drag-over');
-  }
-};
-
-// 处理拖入
-const onDragEnter = (e, index) => {
-  e.preventDefault();
-  const segmentEl = e.currentTarget.closest('.line-segment');
-  if (segmentEl) {
-    segmentEl.classList.add('drag-over');
-  }
-};
-
-// 处理拖出
-const onDragLeave = (e) => {
-  e.preventDefault();
-  const segmentEl = e.currentTarget.closest('.line-segment');
-  if (segmentEl) {
-    segmentEl.classList.remove('drag-over');
-  }
-};
-
-// 处理放置
-const onDrop = (e, index) => {
-  e.preventDefault();
-  if (activeTab.value !== 'dks') return;
-  const segmentEl = e.currentTarget.closest('.line-segment');
-  if (segmentEl) {
-    segmentEl.classList.remove('drag-over');
-  }
-    const keyData = JSON.parse(e.dataTransfer.getData('application/json'));
-    if (keyData.source === 'display-keyboard') {
-      selectedKey.value[index] = {
-        value: keyData.value,
-        matrix: keyData.matrix
-      };
-      updateStateBytes();
-    }
-};
 
 const toggleKeyboardKey = (key, event) => {
   if (key.type === 'key') {
@@ -1217,7 +1184,6 @@ const toggleKeyboardKey = (key, event) => {
           ElMessage.warning('不能选择相同的键作为SOCD对');
           return;
         }
-        
         socdKeys.value[selectingSocdKeyIndex.value] = {
           value: key.values[tier.value],
           matrix: key.matrix,
@@ -1483,65 +1449,10 @@ const handleDragStart = (e, key) => {
   }
 };
 
-const updateStateBytes = () => {
-  const stateBytes = new Array(12).fill(0);
-  const useCoordinate = convertMatrixToCoordinate(matrixData.value, drawnLines.value); 
-  for (let virtualKey = 0; virtualKey < 4; virtualKey++) {
-    const bitShift = virtualKey * 2; // 每个虚拟按键占用2位
-    const coords = useCoordinate[virtualKey + 1] || [];
-    for (let n = 0; n < coords.length; n += 2) {
-      const startRow = coords[n];
-      const endRow = coords[n + 1];
-      if (startRow === endRow) {
-        const stateByteIndex = (startRow - 1) * 3;
-        stateBytes[stateByteIndex] |= 0x3 << bitShift;
-      } 
-      else if (endRow > startRow) {
-        // 设置起始点 (字节12, 15, 18, 21)
-        const startStateByteIndex = (startRow - 1) * 3 + 1;
-        stateBytes[startStateByteIndex] |= 0x3 << bitShift;
-        const endStateByteIndex = (endRow - 1) * 3 + 2;
-        stateBytes[endStateByteIndex] |= 0x3 << bitShift;
-      }
-    }
-  }
-  
-  dksParams.value.stateBytes = stateBytes;
-};
-
-
-// 数据转换函数
-const convertMatrixToCoordinate = (matrixData, drawnLines) => {
-  const useCoordinate = {1: [], 2: [], 3: [], 4: []};
-  for (let row = 0; row < 4; row++) {
-    for (let col = 0; col < 4; col++) {
-      if (matrixData[row][col] && row === col) {
-        const rowNumber = row + 1;
-        const colNumber = col + 1;
-        useCoordinate[colNumber].push(rowNumber, rowNumber);
-      }
-    }
-  }
-  
-  // 处理拖动状态
-  verticalLines.value.forEach(line => {
-    const startRow = line.startSegment + 1;
-    const endRow = line.endSegment + 1;
-    const colNumber = line.startSegment + 1;
-    
-    if (startRow !== endRow) {
-      useCoordinate[colNumber].push(startRow, endRow);
-    }
-  });
-  
-  return useCoordinate;
-};
-
 const removeSelectedKey = (index) => {
     selectedKey.value[index] = { value: null, matrix: null };
 };
 
-// 获取圆点颜色（根据分段索引）
 const getCircleColor = (segmentIndex) => {
   const colors = ['#ff6b6b', '#4ecdc4', '#ffe66d', '#6b5b95'];
   return colors[segmentIndex] || '#666';
@@ -1555,54 +1466,63 @@ const clearAll = () => {
   concaveLines.value = [];
 };
 
+const getAutoDksIndex = () => {
+  const status1 = countconve.value[1];
+  const status2 = countconve.value[2];
+  if (status1 == undefined) return 16;
+  if ( status2 == undefined) return 17;
+  return 17;
+};
+
 // 保存矩阵设置
-const saveMatrix = async () => {
+const saveMatrix = async () => {  
   if (!selectedDksKey.value) {
     ElMessage.warning('请先选择一个按键');
     return;
   }
-  
   try {
     const frame = new Uint8Array(32);
     const row = selectedDksKey.value.matrix[0];
     const col = selectedDksKey.value.matrix[1];
-    
-    // 获取键码
     const keycodes = selectedKey.value.map(item => {
       if (item && item.matrix) {
         for (const displayRow of displayKeyboardLayout.value) {
-          const matchedKey = displayRow.find(k => 
-            k.type === 'key' && 
-            k.matrix[0] === item.matrix[0] && 
-            k.matrix[1] === item.matrix[1]
-          );
-          if (matchedKey) {
-            return matchedKey.rawValue;
+          for (const key of displayRow) {
+            if (key.type === 'key' && 
+                key.matrix[0] === item.matrix[0] && 
+                key.matrix[1] === item.matrix[1]) {
+              return key.rawValue; // 直接使用原始值
+            }
           }
         }
       }
       return 0;
     });
-    
-    // 填充帧头和数据
+    let count = getAutoDksIndex();
     frame[0] = 0x37;     // funcCode
     frame[1] = 0x37;     // subCode
     frame[2] = 0x31;     // 0x31 (DKS生效)
-    frame[3] = 0x10;     // dataLength
+    frame[3] = count;     // dataLength
     frame[4] = 0x7F;     // keyFlag
     frame[5] = (row << 5) | col;  // 行列坐标
     frame[6] = tier.value;        // 层
     for (let i = 0; i < 4; i++) {
       frame[7 + i] = keycodes[i] & 0xFF;
     }
-    updateStateBytes();
     for (let i = 0; i < 12; i++) {
       frame[11 + i] = dksParams.value.stateBytes[i];
+    }
+    for(let i = 0; i < 4; i++){
+      if((frame[7 + i] != 0) && (frame[12 + i*3] == 0)){
+        frame[11 + i*3] = 0x3<<i*2
+      }
     }
     await useUserstore.hidDevice.sendReport(0x0, frame);
     const response = await waitForResponse();
     const keyCode = `key-${row}-${col}`;
-    dksStatus.value[keyCode] = true;
+    dksStatus.value[keyCode] = count-15;
+    countconve.value[count-15] = dksParams.value.stateBytes;
+    countkey.value[count-15] = keycodes;
     if (response && response[0] === 0xAA && response[1] === 0x55) {
       ElMessage.success('DKS配置保存成功');
     } else {
@@ -1622,23 +1542,25 @@ const clearMatrix = async () => {
     const frame = new Uint8Array(32);
     const row = selectedDksKey.value.matrix[0];
     const col = selectedDksKey.value.matrix[1];
+    const keyCode = `key-${row}-${col}`;
+    console.log(dksStatus.value[keyCode]);
     
-    // 填充清除DKS的帧
+    if (dksStatus.value[keyCode] == undefined) {
+      ElMessage.warning('该按键并未设DKS');
+      return;
+    }
     frame[0] = 0x37;     // funcCode
     frame[1] = 0x37;     // subCode
     frame[2] = 0x32;     // 0x32 (DKS不生效)
-    frame[3] = 0x10;     // dataLength
+    frame[3] = dksStatus.value[keyCode] + 15;     // dataLength
     frame[4] = 0xFF;     // keyFlag
     frame[5] = (row << 5) | col;  // 行列坐标
     frame[6] = tier.value;        // 层
-    
-    // 其余字节保持为0
     await useUserstore.hidDevice.sendReport(0x0, frame);
     const response = await waitForResponse();
-    
-    const keyCode = `key-${row}-${col}`;
-    dksStatus.value[keyCode] = false;
-    
+    countconve.value[dksStatus.value[keyCode]] = undefined;
+    countkey.value[dksStatus.value[keyCode]] = undefined;
+    dksStatus.value[keyCode] = undefined;
     if (response && response[0] === 0xAA && response[1] === 0x55) {
       ElMessage.success('DKS已清除');
     } else {
@@ -1646,6 +1568,65 @@ const clearMatrix = async () => {
     }
   } catch (error) {
     ElMessage.error(`清除DKS失败: ${error.message}`);
+  }
+};
+
+const fetchDKSData = async () => {
+  let index = 10;
+  const command = new Uint8Array(32);
+  command[0] = 0x38; // funcCode
+  command[1] = 0x38; // subCode
+  command[2] = 0x33; // DKS数据请求
+  await useUserstore.hidDevice.sendReport(0x0, command);
+  while(index > 0){
+    index--;
+    const response = await waitForResponse();
+    if(response[2] === 0xfa){
+      break;
+    }
+    if (response && response[0] === 0x28 && response[1] === 0x03 && response[4] === 0x7f) {
+      const count = response[3];
+      const rowCol = response[5]; // 按键坐标
+      const layer = response[6]; // 层号
+      const keycodes = response.slice(7, 11); // 四个键码
+      const stateBytes = response.slice(11, 23); // 12个状态字节
+      dksParams.value.stateBytes = stateBytes;
+      const row = rowCol >> 5;
+      const col = rowCol & 0x1F;
+      const keyCode = `key-${row}-${col}`;
+      dksStatus.value[keyCode] = count - 15;
+      countconve.value[count - 15] = stateBytes;
+      countkey.value[count - 15] = keycodes;
+      selectedKey.value = Array(4).fill().map(() => ({ value: null, matrix: null }));
+      for (let i = 0; i < 4; i++) {
+        const keycodeValue = keycodes[i];
+        if (keycodeValue !== 0) {
+          let foundKey = null;
+          for (const row of displayKeyboardLayout.value) {
+            for (const key of row) {
+              if (key.type === 'key' && key.rawValue === keycodeValue) {
+                foundKey = key;
+                break;
+              }
+            }
+            if (foundKey) break;
+          }
+          if (foundKey) {
+            selectedKey.value[i] = {
+              value: foundKey.value,
+              matrix: foundKey.matrix
+            };
+          } else {
+            selectedKey.value[i] = {
+              value: `0x${keycodeValue.toString(16)}`,
+              matrix: [row, col]
+            };
+          }
+        }
+      }   
+          updateMatrixFromStateBytes(stateBytes);
+          updateConcaveLinesFromMatrix();
+    }
   }
 };
 
@@ -1688,32 +1669,6 @@ const unhighlightKey = (key) => {
   }
 };
 
-const isSegmentActive = (index) => {
-  return matrixData.value[index][index] === true;
-};
-
-const hasLineInSegment = (index) => {
-  return verticalLines.value.some(line => line.startSegment === index || line.endSegment === index);
-};
-
-const getSegmentLabel = (index) => {
-  const labels = ['↓ 0.4mm', '↓ 2.9mm', '↑ 2.9mm', '↑ 0.4mm'];
-  return labels[index];
-};
-
-const startVerticalDrawing = (event, segmentIndex) => {
-  event.preventDefault(); // 阻止默认行为
-  event.stopPropagation(); // 阻止事件冒泡
-  
-  if (!isVerticalDrawing.value) {
-    isVerticalDrawing.value = true;
-    startSegment.value = segmentIndex;
-    verticalLines.value = verticalLines.value.filter(line => 
-      line.startSegment !== segmentIndex
-    );
-  }
-};
-
 const handleSegmentHover = (segmentIndex) => {
   if (isVerticalDrawing.value && startSegment.value !== null && segmentIndex > startSegment.value) {
     drawVerticalConnection(startSegment.value, segmentIndex);
@@ -1736,7 +1691,6 @@ const drawVerticalConnection = (startSeg, endSeg) => {
     endSegment: endSeg
   });
   updateMatrixFromVerticalLines();
-  updateStateBytes();
 };
 
 
@@ -1757,60 +1711,21 @@ const updateMatrixFromVerticalLines = () => {
   });
 };
 
-const fetchDKSData = async () => {
-    const command = new Uint8Array(32);
-    command[0] = 0x38; // funcCode
-    command[1] = 0x38; // subCode
-    command[2] = 0x33; // DKS数据请求
-    await useUserstore.hidDevice.sendReport(0x0, command);
-    await waitForResponse();
-    const response = await waitForResponse();
-    if (response && response[0] === 0x28 && response[1] === 0x03) {
-      const keyFlag = response[4]; // 0x7F表示有DKS数据，0xFF表示无数据
-      const rowCol = response[5]; // 按键坐标
-      const layer = response[6]; // 层号
-      const keycodes = response.slice(7, 11); // 四个键码
-      const stateBytes = response.slice(11, 23); // 12个状态字节
-      const row = rowCol >> 5;
-      const col = rowCol & 0x1F;
-      const keyCode = `key-${row}-${col}`;
-      dksStatus.value[keyCode] = keyFlag === 0x7F;
-      if (keyFlag === 0x7F) {
-        for (let i = 0; i < 4; i++) {
-          if (keycodes[i] !== 0) {
-            selectedKey.value[i] = {
-              value: getKeycodeDisplayValue(keycodes[i]),
-              matrix: [row, col]
-            };
-          }
-        }
-        updateMatrixFromStateBytes(stateBytes);
-        updateConcaveLinesFromMatrix();
-      } else {
-        clearAll();
-      }
-    }
-};
+
 
 // 添加从矩阵数据更新凹形线的函数
 const updateConcaveLinesFromMatrix = () => {
   concaveLines.value = [];
-  
-  // 定义四个点的位置
   const points = [
     { x: 100, y: 90 },    // 左上点 (0)
     { x: 100, y: 230 },   // 左下点 (1)
     { x: 200, y: 230 },   // 右下点 (2)
     { x: 200, y: 90 }     // 右上点 (3)
   ];
-  
-  // 根据矩阵数据生成凹形线
   for (let startPoint = 0; startPoint < 4; startPoint++) {
     for (let endPoint = startPoint + 1; endPoint < 4; endPoint++) {
       if (matrixData.value[startPoint][endPoint]) {
-        // 添加从startPoint到endPoint的连线
         if (startPoint === 0 && endPoint === 1) {
-          // 从上到下 (0->1)
           concaveLines.value.push({
             x1: points[0].x,
             y1: points[0].y,
@@ -1822,7 +1737,6 @@ const updateConcaveLinesFromMatrix = () => {
           });
         } 
         else if (startPoint === 1 && endPoint === 2) {
-          // 从左到右 (1->2)
           concaveLines.value.push({
             x1: points[1].x,
             y1: points[1].y,
@@ -1834,7 +1748,6 @@ const updateConcaveLinesFromMatrix = () => {
           });
         } 
         else if (startPoint === 2 && endPoint === 3) {
-          // 从下到上 (2->3)
           concaveLines.value.push({
             x1: points[2].x,
             y1: points[2].y,
@@ -1846,7 +1759,6 @@ const updateConcaveLinesFromMatrix = () => {
           });
         }
         else if (startPoint === 0 && endPoint === 2) {
-          // 先从上到下，再从左到右 (0->1->2)
           concaveLines.value.push({
             x1: points[0].x,
             y1: points[0].y,
@@ -1867,7 +1779,6 @@ const updateConcaveLinesFromMatrix = () => {
           });
         }
         else if (startPoint === 0 && endPoint === 3) {
-          // 先从上到下，再从左到右，再从下到上 (0->1->2->3)
           concaveLines.value.push({
             x1: points[0].x,
             y1: points[0].y,
@@ -1921,18 +1832,6 @@ const updateConcaveLinesFromMatrix = () => {
   }
 };
 
-// 添加DKS拖拽开始处理函数
-const handleDksDragStart = (e, key) => {
-  if (key.type !== 'key') return;
-  const keyData = JSON.stringify({
-    value: key.value,
-    matrix: key.matrix,
-    source: 'display-keyboard'
-  });
-  e.dataTransfer.setData('application/json', keyData);
-  e.target.style.opacity = '0.5';
-};
-
 // 添加凹形区域拖拽放置处理函数
 const onConcaveDrop = (e, index) => {
   e.preventDefault();
@@ -1945,7 +1844,6 @@ const onConcaveDrop = (e, index) => {
         value: keyData.value,
         matrix: keyData.matrix
       };
-      updateStateBytes();
     }
   } catch (error) {
     console.error('拖拽数据处理错误:', error);
@@ -1954,29 +1852,19 @@ const onConcaveDrop = (e, index) => {
 
 const updateMatrixFromStateBytes = (stateBytes) => {
   matrixData.value = Array(4).fill().map(() => Array(4).fill(false));
-  
-  // 解析stateBytes，填充matrixData
   for (let virtualKey = 0; virtualKey < 4; virtualKey++) {
     const bitShift = virtualKey * 2;
     for (let row = 0; row < 4; row++) {
       const stateByteIndex = row * 3;
-      
-      // 检查水平连接
       if ((stateBytes[stateByteIndex] & (0x3 << bitShift)) !== 0) {
         matrixData.value[row][row] = true;
       }
-      
-      // 检查垂直连接的起点
       if ((stateBytes[stateByteIndex + 1] & (0x3 << bitShift)) !== 0) {
-        // 查找垂直连接的终点
         for (let endRow = row + 1; endRow < 4; endRow++) {
           if ((stateBytes[endRow * 3 + 2] & (0x3 << bitShift)) !== 0) {
-            // 标记从row到endRow的所有点
             for (let r = row; r <= endRow; r++) {
               matrixData.value[r][r] = true;
             }
-            
-            // 标记连接线
             for (let r = row; r < endRow; r++) {
               matrixData.value[r][r+1] = true;
             }
@@ -2026,12 +1914,21 @@ const removeKey = (index) => {
   socdKeys.value[index] = null;
 };
 
+const getAutoSocdIndex = () => {
+  const status1 = countsocd.value[1];
+  const status2 = countsocd.value[2];
+  if (status1 == undefined) return 0x20;
+  if ( status2 == undefined) return 0x21;
+  return 0x21;
+};
+
 // 应用SOCD设置 - 根据图片修正协议
 const applySocd = async () => {
   if (!socdKeys.value[0] || !socdKeys.value[1]) {
     ElMessage.warning('请选择两个按键');
     return;
   }
+    let count = getAutoSocdIndex();
     const command = new Uint8Array(32);
     command[0] = 0x37; // 功能码
     command[1] = 0x38; // SOCD子码
@@ -2046,109 +1943,18 @@ const applySocd = async () => {
     command[6] = (row2 << 5) | col2;
     command[7] = tier.value;
     command[8] = selectedSocdMode.value;
-    for (let i = 9; i < 16; i++) {
-      command[i] = 0x00;
-    }
+    const stateBytes = command.slice(5, 8)
     await useUserstore.hidDevice.sendReport(0x0, command);
+    console.log(command);
+    
     const response = await waitForResponse();
     if (response && response[0] === 0xAA && response[1] === 0x55) {
       const keyCode1 = `key-${row1}-${col1}`;
       const keyCode2 = `key-${row2}-${col2}`;
-      socdStatus.value[keyCode2] = true;
-      socdStatus.value[keyCode1] = true;      
+      countsocd.value[count - 31] = stateBytes;
+      socdStatus.value[keyCode2] = count - 31;
+      socdStatus.value[keyCode1] = count - 31;
       ElMessage.success('SOCD设置成功');
-    }
-};
-
-const onSocdDragEnter = (e, index) => {
-  e.preventDefault();
-  e.target.classList.add('drag-over');
-};
-
-// 处理SOCD区域的拖拽离开
-const onSocdDragLeave = (e, index) => {
-  e.preventDefault();
-  e.target.classList.remove('drag-over');
-};
-
-const initSocd = async () => {
-    const command = new Uint8Array(32);
-    command[0] = 0x38; // 功能码
-    command[1] = 0x38; // 子码
-    command[2] = 0x34; // SOCD查询
-    await useUserstore.hidDevice.sendReport(0x0, command);
-    await waitForResponse();
-    let response = await waitForResponse();
-    if (response && response[0] === 0x28 && response[1] === 0x04) {
-      const keyFlag = response[4]; // 0x7F表示有SOCD数据，0xFF表示无数据
-      const rowCol1 = response[5];
-      const rowCol2 = response[6];
-      const layer = response[7];  // 层号
-      const socdType = response[8]; // SOCD类型 (字节8)
-      const row1 = rowCol1 >> 5;
-      const col1 = rowCol1 & 0x1F;
-      const row2 = rowCol2 >> 5;
-      const col2 = rowCol2 & 0x1F;
-      const keyCode1 = `key-${row1}-${col1}`;
-      const keyCode2 = `key-${row2}-${col2}`;
-      socdStatus.value[keyCode1] = keyFlag === 0x7F;
-      socdStatus.value[keyCode2] = keyFlag === 0x7F;
-      if (keyFlag === 0x7F) {
-        selectedSocdMode.value = socdType;
-        let key1Value = '';
-        let key2Value = '';
-        for (const row of keyboardLayout.value) {
-          for (const key of row) {
-            if (key.type === 'key') {
-              if (key.matrix[0] === row1 && key.matrix[1] === col1) {
-                key1Value = key.values[tier.value] || '';
-              }
-              if (key.matrix[0] === row2 && key.matrix[1] === col2) {
-                key2Value = key.values[tier.value] || '';
-              }
-            }
-          }
-        }
-        socdKeys.value = [
-          { 
-            value: key1Value,
-            matrix: [row1, col1],
-            row: row1,
-            col: col1
-          },
-          { 
-            value: key2Value,
-            matrix: [row2, col2],
-            row: row2,
-            col: col2
-          }
-        ];
-      } else {
-        socdKeys.value = [null, null];
-        selectedSocdMode.value = 0x1;
-      }
-    }
-};
-
-const onSocdDrop = (e, index) => {
-  e.preventDefault();
-  if (activeTab.value !== 'socd') return;
-    const keyData = JSON.parse(e.dataTransfer.getData('application/json'));
-    if (keyData.source === 'main-keyboard') {
-      const otherIndex = index === 0 ? 1 : 0;
-      if (socdKeys.value[otherIndex] && 
-          socdKeys.value[otherIndex].matrix.join(',') === keyData.matrix.join(',')) {
-        ElMessage.warning('不能选择相同的键作为SOCD对');
-        return;
-      }
-      
-      socdKeys.value[index] = {
-        value: keyData.value,
-        matrix: keyData.matrix,
-        row: keyData.matrix[0],
-        col: keyData.matrix[1]
-      };
-      e.target.classList.remove('drag-over');
     }
 };
 
@@ -2160,7 +1966,6 @@ const clearSocd = async () => {
   }
   try {
     const command = new Uint8Array(32);
-    // 根据图片设置协议头
     command[0] = 0x37; // 功能码
     command[1] = 0x38; // SOCD子码
     command[2] = 0x32; // SOCD清除
@@ -2207,29 +2012,117 @@ const clearSocd = async () => {
   }
 };
 
+const initSocd = async () => {
+    let index = 10;
+    const command = new Uint8Array(32);
+    command[0] = 0x38; // 功能码
+    command[1] = 0x38; // 子码
+    command[2] = 0x34; // SOCD查询
+    await useUserstore.hidDevice.sendReport(0x0, command);
+    while(index > 0){
+      index--;
+      let response = await waitForResponse();
+      console.log("初始化");
+      console.log(response);
+      if(response[2] === 0xfa){break;}
+      if (response && response[0] === 0x28 && response[1] === 0x04 &&  response[4] === 0x7f) {
+        let count =  response[3]
+        const rowCol1 = response[5];
+        const rowCol2 = response[6];
+        const layer = response[7];  // 层号
+        const socdType = response[8]; // SOCD类型 (字节8)
+        const row1 = rowCol1 >> 5;
+        const col1 = rowCol1 & 0x1F;
+        const row2 = rowCol2 >> 5;
+        const col2 = rowCol2 & 0x1F;
+        const stateBytes = command.slice(5, 8);
+        const keyCode1 = `key-${row1}-${col1}`;
+        const keyCode2 = `key-${row2}-${col2}`;
+        countsocd.value[count - 31] = stateBytes;
+        socdStatus.value[keyCode1] = count - 31;
+        socdStatus.value[keyCode2] = count - 31;
+          selectedSocdMode.value = socdType;
+          let key1Value = '';
+          let key2Value = '';
+          for (const row of keyboardLayout.value) {
+            for (const key of row) {
+              if (key.type === 'key') {
+                if (key.matrix[0] === row1 && key.matrix[1] === col1) {
+                  key1Value = key.values[tier.value] || '';
+                }
+                if (key.matrix[0] === row2 && key.matrix[1] === col2) {
+                  key2Value = key.values[tier.value] || '';
+                }
+              }
+            }
+          }
+          socdKeys.value = [
+            { 
+              value: key1Value,
+              matrix: [row1, col1],
+              row: row1,
+              col: col1
+            },
+            { 
+              value: key2Value,
+              matrix: [row2, col2],
+              row: row2,
+              col: col2
+            }
+          ];
+      }
+    }
+};
+
+const onSocdDragEnter = (e, index) => {
+  e.preventDefault();
+  e.target.classList.add('drag-over');
+};
+
+// 处理SOCD区域的拖拽离开
+const onSocdDragLeave = (e, index) => {
+  e.preventDefault();
+  e.target.classList.remove('drag-over');
+};
+
+const onSocdDrop = (e, index) => {
+  e.preventDefault();
+  if (activeTab.value !== 'socd') return;
+    const keyData = JSON.parse(e.dataTransfer.getData('application/json'));
+    if (keyData.source === 'main-keyboard') {
+      const otherIndex = index === 0 ? 1 : 0;
+      if (socdKeys.value[otherIndex] && 
+          socdKeys.value[otherIndex].matrix.join(',') === keyData.matrix.join(',')) {
+        ElMessage.warning('不能选择相同的键作为SOCD对');
+        return;
+      }
+      
+      socdKeys.value[index] = {
+        value: keyData.value,
+        matrix: keyData.matrix,
+        row: keyData.matrix[0],
+        col: keyData.matrix[1]
+      };
+      e.target.classList.remove('drag-over');
+    }
+};
+
 watch(activeTab, (newTab) => {
   if (newTab === 'spcd') {
     selectingSocdKeyIndex.value = null;
   }
 });
 
-
-
 // 检查点是否激活
 const isPointActive = (index) => {
   return matrixData.value[index][index] === true;
 };
-
-// 开始凹形绘图
 const startConcaveDrawing = (event, pointIndex) => {
   event.preventDefault();
   event.stopPropagation();
-  
   if (!isConcaveDrawing.value) {
     isConcaveDrawing.value = true;
     startConcavePoint.value = pointIndex;
-    
-    // 清除从该点出发的所有线段
     concaveLines.value = concaveLines.value.filter(line => 
       line.startPoint !== pointIndex
     );
@@ -2239,33 +2132,24 @@ const startConcaveDrawing = (event, pointIndex) => {
 // 处理凹形区域的鼠标移动
 const handleConcaveMouseMove = (e) => {
   if (isConcaveDrawing.value && startConcavePoint.value !== null) {
-    // 获取鼠标位置并计算悬停的点索引
     const container = document.querySelector('.concave-matrix-container');
     if (container) {
       const rect = container.getBoundingClientRect();
       const x = e.clientX - rect.left;
       const y = e.clientY - rect.top;
-      
-      // 判断鼠标悬停在哪个点上
       let hoverPoint = null;
-      
-      // 左上点区域
       if (x < rect.width / 2 && y < rect.height / 2 && startConcavePoint.value !== 0) {
         hoverPoint = 0;
       }
-      // 左下点区域
       else if (x < rect.width / 2 && y > rect.height / 2 && startConcavePoint.value !== 1) {
         hoverPoint = 1;
       }
-      // 右下点区域
       else if (x > rect.width / 2 && y > rect.height / 2 && startConcavePoint.value !== 2) {
         hoverPoint = 2;
       }
-      // 右上点区域
       else if (x > rect.width / 2 && y < rect.height / 2 && startConcavePoint.value !== 3) {
         hoverPoint = 3;
       }
-      
       if (hoverPoint !== null && hoverPoint > startConcavePoint.value) {
         drawConcaveConnection(startConcavePoint.value, hoverPoint);
       }
@@ -2275,22 +2159,19 @@ const handleConcaveMouseMove = (e) => {
 
 // 绘制凹形连接
 const drawConcaveConnection = (startPoint, endPoint) => {
-  // 定义四个点的位置
   const points = [
     { x: 100, y: 90 },    // 左上点 (0)
     { x: 100, y: 230 },   // 左下点 (1)
     { x: 200, y: 230 },  // 右下点 (2)
     { x: 200, y: 90 }    // 右上点 (3)
   ];
-  
-  // 清除从起点出发的所有线段
   concaveLines.value = concaveLines.value.filter(line => 
     line.startPoint !== startPoint
   );
-  
-  // 添加新线段
   if (startPoint === 0 && endPoint === 1) {
-    // 从上到下 (0->1)
+    dksParams.value.stateBytes[0] = 0;
+    dksParams.value.stateBytes[1] = 0x03;
+    dksParams.value.stateBytes[5] = 0x03;
     concaveLines.value.push({
       x1: points[0].x,
       y1: points[0].y,
@@ -2302,7 +2183,9 @@ const drawConcaveConnection = (startPoint, endPoint) => {
     });
   } 
   else if (startPoint === 1 && endPoint === 2) {
-    // 从左到右 (1->2)
+    dksParams.value.stateBytes[3] = 0;
+    dksParams.value.stateBytes[4] = 0x0c;
+    dksParams.value.stateBytes[8] = 0x03;
     concaveLines.value.push({
       x1: points[1].x,
       y1: points[1].y,
@@ -2314,7 +2197,9 @@ const drawConcaveConnection = (startPoint, endPoint) => {
     });
   } 
   else if (startPoint === 2 && endPoint === 3) {
-    // 从下到上 (2->3)
+    dksParams.value.stateBytes[6] = 0;
+    dksParams.value.stateBytes[7] = 0x30;
+    dksParams.value.stateBytes[11] = 0x30;
     concaveLines.value.push({
       x1: points[2].x,
       y1: points[2].y,
@@ -2326,7 +2211,9 @@ const drawConcaveConnection = (startPoint, endPoint) => {
     });
   }
   else if (startPoint === 0 && endPoint === 2) {
-    // 先从上到下，再从左到右 (0->1->2)
+    dksParams.value.stateBytes[0] = 0;
+    dksParams.value.stateBytes[1] = 0x03;
+    dksParams.value.stateBytes[8] = 0x03;
     concaveLines.value.push({
       x1: points[0].x,
       y1: points[0].y,
@@ -2347,7 +2234,9 @@ const drawConcaveConnection = (startPoint, endPoint) => {
     });
   }
   else if (startPoint === 0 && endPoint === 3) {
-    // 先从上到下，再从左到右，再从下到上 (0->1->2->3)
+    dksParams.value.stateBytes[0] = 0;
+    dksParams.value.stateBytes[1] = 0x03;
+    dksParams.value.stateBytes[11] = 0x03;
     concaveLines.value.push({
       x1: points[0].x,
       y1: points[0].y,
@@ -2377,6 +2266,9 @@ const drawConcaveConnection = (startPoint, endPoint) => {
     });
   }
   else if (startPoint === 1 && endPoint === 3) {
+    dksParams.value.stateBytes[3] = 0;
+    dksParams.value.stateBytes[4] = 0x0c;
+    dksParams.value.stateBytes[11] = 0x03;
     concaveLines.value.push({
       x1: points[1].x,
       y1: points[1].y,
@@ -2397,22 +2289,19 @@ const drawConcaveConnection = (startPoint, endPoint) => {
     });
   }
   updateMatrixFromConcaveLines();
-  updateStateBytes();
 };
 
 // 根据凹形线段更新矩阵
 const updateMatrixFromConcaveLines = () => {
   matrixData.value = Array(4).fill().map(() => Array(4).fill(false));
-  
   concaveLines.value.forEach(line => {
     const startRow = line.startPoint;
     const endRow = line.endPoint;
-    
+    matrixData.value[startRow][startRow] = true;
+    matrixData.value[endRow][endRow] = true;
     for (let row = startRow; row <= endRow; row++) {
       for (let col = startRow; col <= endRow; col++) {
-        if (row === col) {
-          matrixData.value[row][col] = true;
-        } else if (row < col) {
+        if (row !== col) {
           matrixData.value[row][col] = true;
         }
       }
@@ -2536,7 +2425,7 @@ onUnmounted(() => {
   font-weight: bold;
 }
 
-.status {
+.status{
   height: 38vh;
   text-align: left;
   justify-content: center;
@@ -3567,7 +3456,7 @@ onUnmounted(() => {
 
 .point-label {
   color: #ccc;
-  font-size: 12px;
+  font-size: 9px;
   text-align: center;
 }
 </style>

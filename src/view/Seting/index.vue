@@ -12,24 +12,12 @@
         <template #header>
           <div class="card-header">
             <i class="el-icon-headset"></i>
-            <span>按键声音设置</span>
+            <span>基础设置</span>
           </div>
         </template>
 
         <div class="setting-item">
-          <el-switch v-model="soundEnabled" active-text="启用按键音" inactive-text="禁用按键音" @change="handleSoundToggle" />
-        </div>
-
-        <div class="setting-item" v-if="soundEnabled">
-          <span class="label">音量大小：</span>
-          <el-slider v-model="volume" :min="0" :max="100" :step="10" show-stops @change="handleVolumeChange" />
-        </div>
-
-        <div class="setting-item" v-if="soundEnabled">
-          <span class="label">音效类型：</span>
-          <el-select v-model="soundType" placeholder="选择音效" @change="handleSoundTypeChange">
-            <el-option v-for="item in soundOptions" :key="item.value" :label="item.label" :value="item.value" />
-          </el-select>
+          <el-button type="success">恢复出厂设置</el-button>
         </div>
       </el-card>
 
@@ -119,30 +107,6 @@ const MSG_LEN = 32
 const inputData = ref('')
 const receivedData = ref('')
 
-// 使用store中的数据
-const soundEnabled = computed({
-  get: () => keyboard.soundEnabled,
-  set: (val) => keyboard.soundEnabled = val
-})
-
-const volume = computed({
-  get: () => keyboard.volume,
-  set: (val) => keyboard.volume = val
-})
-
-const soundType = computed({
-  get: () => keyboard.soundType,
-  set: (val) => keyboard.soundType = val
-})
-
-
-
-const soundOptions = [
-  { value: 'mechanical', label: '机械键盘音效' },
-  { value: 'bubble', label: '气泡音效' },
-  { value: 'beep', label: '蜂鸣音效' },
-  { value: 'custom', label: '自定义音效' }
-]
 
 // 设备连接函数
 const connectDevice = async () => {
@@ -150,7 +114,7 @@ const connectDevice = async () => {
     isConnected.value = true;
     deviceStatus.value = "正在请求设备..."
     const devices = await navigator.hid.requestDevice({
-        filters: [{ usagePage: 65376, usage: 97 }]
+        filters: [{ usagePage: 65376, usage: 97 },{ usagePage: 0xda10, usage: 0x18 }]
     })
     if (devices.length === 0) {
       deviceStatus.value = "未选择任何设备"
