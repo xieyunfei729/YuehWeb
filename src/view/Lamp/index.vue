@@ -370,27 +370,87 @@ const rgbToHsv255 = (r, g, b) => {
 // 模式预览样式
 const getModePreviewStyle = (mode) => {
   const styles = {
-    off: { background: '#000000', border: '1px solid #606266' },
-    static: { background: globalColor.value },
-    gradient: { background: 'linear-gradient(135deg, #FF0000, #00FF00, #0000FF)' },
-    breathing1: { background: 'linear-gradient(135deg, #FF0000, #00FF00, #0000FF)', animation: 'pulse 2s infinite' },
-    breathing2: { background: 'linear-gradient(135deg, #FFFF00, #FF00FF, #00FFFF)', animation: 'pulse 3s infinite' },
-    rainbow1: { background: 'linear-gradient(90deg, red, orange, yellow, green, blue, indigo, violet)' },
-    rainbow2: { background: 'linear-gradient(135deg, #FF5722, #9C27B0, #2196F3)' },
-    colorcycle: { background: 'conic-gradient(red, yellow, lime, aqua, blue, magenta, red)', animation: 'rotation 5s infinite linear' },
-    marquee1: { background: 'linear-gradient(90deg, #FF0000 0%, #0000FF 50%, #FF0000 100%)' },
-    marquee2: { background: 'linear-gradient(90deg, #00FF00 0%, #FFFF00 50%, #00FF00 100%)' },
-    marquee3: { background: 'linear-gradient(90deg, #FFFFFF 0%, #FF00FF 50%, #FFFFFF 100%)' },
-    spiral: { background: 'radial-gradient(circle, #FF0000, #00FF00, #0000FF, #000000)' },
-    heatmap: { background: 'radial-gradient(ellipse at center, #ff0000, #000000)' },
-    raindrop: { background: 'linear-gradient(to bottom, #000000, #000033, #0000FF)' },
-    keyripple: { background: 'radial-gradient(circle, #00FFFF, #000000)' },
-    keysplash: { background: 'conic-gradient(#FF0000, #FFFF00, #00FF00, #00FFFF, #0000FF, #FF00FF, #FF0000)' },
+    off: { 
+      background: '#000000', 
+      border: '1px solid #606266',
+      boxShadow: 'inset 0 0 10px rgba(255,255,255,0.1)'
+    },
+    static: { 
+      background: globalColor.value,
+      boxShadow: `0 0 15px ${globalColor.value}`
+    },
+    gradient: { 
+      background: 'linear-gradient(135deg, #FF0000 0%, #FF8000 25%, #FFFF00 50%, #00FF00 75%, #0000FF 100%)',
+      boxShadow: '0 0 15px rgba(255,0,0,0.5)'
+    },
+    breathing1: { 
+      background: 'linear-gradient(135deg, #888888, #FF0000)',
+      boxShadow: '0 0 20px rgba(255,0,0,0.8)',
+      animation: 'breathingRed 3s infinite ease-in-out',
+      backgroundSize: '200% 200%'
+    },
+    breathing2: { 
+      background: 'linear-gradient(135deg, #888888, #00FFFF)',
+      boxShadow: '0 0 20px rgba(0,255,255,0.8)',
+      animation: 'breathingCyan 2.5s infinite ease-in-out',
+      backgroundSize: '200% 200%'
+    },
+    rainbow1: { 
+      background: 'linear-gradient(90deg, red 0%, orange 16.6%, yellow 33.3%, green 50%, blue 66.6%, indigo 83.3%, violet 100%)',
+      boxShadow: '0 0 15px rgba(255,0,255,0.5)'
+    },
+    rainbow2: { 
+      background: 'linear-gradient(90deg, #FF00FF 0%, #00FFFF 50%, #FF00FF 100%)',
+      boxShadow: '0 0 15px rgba(255,0,255,0.5)'
+    },
+    colorcycle: { 
+      background: 'conic-gradient(from 0deg, red, yellow, lime, cyan, blue, magenta, red)',
+      boxShadow: '0 0 15px rgba(255,255,255,0.5)',
+      animation: 'rotation 5s infinite linear' 
+    },
+    marquee1: { 
+      background: 'linear-gradient(90deg, #000000 0%, #FF0000 20%, #000000 40%, #FF0000 60%, #000000 80%, #FF0000 100%)',
+      boxShadow: '0 0 15px rgba(255,0,0,0.5)'
+    },
+    marquee2: { 
+      background: 'linear-gradient(90deg, #000000 0%, #00FF00 20%, #000000 40%, #00FF00 60%, #000000 80%, #00FF00 100%)',
+      boxShadow: '0 0 15px rgba(0,255,0,0.5)'
+    },
+    marquee3: { 
+      background: 'linear-gradient(90deg, #000000 0%, #FFFFFF 20%, #000000 40%, #FFFFFF 60%, #000000 80%, #FFFFFF 100%)',
+      boxShadow: '0 0 15px rgba(255,255,255,0.5)'
+    },
+    spiral: { 
+      background: 'radial-gradient(circle at center, #FF0000 0%, #00FF00 50%, #0000FF 100%)',
+      boxShadow: '0 0 15px rgba(0,255,255,0.5)',
+      animation: 'spiralPulse 3s infinite alternate'
+    },
+    heatmap: { 
+      background: 'radial-gradient(circle at center, #FF0000 0%, #FF8000 30%, #000000 70%)',
+      boxShadow: '0 0 15px rgba(255,0,0,0.5)'
+    },
+    raindrop: { 
+      background: 'linear-gradient(to bottom, #000000 0%, #0000FF 30%, #00FFFF 60%, #FFFFFF 90%)',
+      boxShadow: '0 0 15px rgba(0,255,255,0.5)',
+      animation: 'raindropFall 2s infinite linear'
+    },
+    keyripple: { 
+      background: 'radial-gradient(circle at center, #00FFFF 0%, rgba(0,255,255,0.5) 50%, rgba(0,0,0,0) 70%)',
+      boxShadow: '0 0 15px rgba(0,255,255,0.5)',
+      animation: 'ripple 2s infinite'
+    },
+    keysplash: { 
+      background: 'radial-gradient(circle at center, #FF0000 0%, #FFFF00 15%, #00FF00 30%, #00FFFF 45%, #0000FF 60%, #FF00FF 75%, #FF0000 90%)',
+      boxShadow: '0 0 15px rgba(255,255,255,0.5)',
+      animation: 'colorSplash 5s infinite ease-in-out',
+      backgroundSize: '200% 200%'
+    },
   }
   
   return styles[mode] || {
     background: globalColor.value,
-    animation: mode.includes('breathing') ? 'pulse 2s infinite' : 'none'
+    boxShadow: `0 0 15px ${globalColor.value}`,
+    animation: mode.includes('breathing') ? 'pulse 2s infinite alternate' : 'none'
   }
 }
 
@@ -597,5 +657,87 @@ const hsvToHex = (h, s, v) => {
 /* 自定义颜色选择器样式 */
 :deep(.color-picker-popper .el-color-dropdown__btns) {
   display: none !important;
+}
+
+@keyframes pulse {
+  0% { opacity: 0.3; transform: scale(0.95); }
+  100% { opacity: 1; transform: scale(1); }
+}
+
+@keyframes rotation {
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+}
+
+@keyframes spiralPulse {
+  0% { background-size: 100% 100%; }
+  50% { background-size: 150% 150%; }
+  100% { background-size: 100% 100%; }
+}
+
+@keyframes raindropFall {
+  0% { background-position: 0 0; }
+  100% { background-position: 0 100px; }
+}
+
+@keyframes ripple {
+  0% { background-size: 10% 10%; opacity: 1; }
+  100% { background-size: 100% 100%; opacity: 0; }
+}
+
+@keyframes breathingRed {
+  0% { 
+    opacity: 0.7;
+    box-shadow: 0 0 5px rgba(255,0,0,0.3);
+    transform: scale(0.95);
+    background-position: 0% 0%;
+  }
+  50% { 
+    opacity: 1;
+    box-shadow: 0 0 30px rgba(255,0,0,0.8);
+    transform: scale(1.05);
+    background-position: 100% 100%;
+  }
+  100% { 
+    opacity: 0.7;
+    box-shadow: 0 0 5px rgba(255,0,0,0.3);
+    transform: scale(0.95);
+    background-position: 0% 0%;
+  }
+}
+
+@keyframes breathingCyan {
+  0% { 
+    opacity: 0.6;
+    box-shadow: 0 0 5px rgba(0,255,255,0.3);
+    transform: scale(0.9);
+    background-position: 0% 0%;
+  }
+  60% { 
+    opacity: 1;
+    box-shadow: 0 0 35px rgba(0,255,255,0.9);
+    transform: scale(1.1);
+    background-position: 100% 100%;
+  }
+  100% { 
+    opacity: 0.6;
+    box-shadow: 0 0 5px rgba(0,255,255,0.3);
+    transform: scale(0.9);
+    background-position: 0% 0%;
+  }
+}
+@keyframes colorSplash {
+  0% { 
+    background-size: 100% 100%;
+    opacity: 0.8;
+  }
+  50% { 
+    background-size: 150% 150%;
+    opacity: 1;
+  }
+  100% { 
+    background-size: 100% 100%;
+    opacity: 0.8;
+  }
 }
 </style>

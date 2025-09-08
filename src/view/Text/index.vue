@@ -1,3447 +1,768 @@
 <template>
-  <div class="keyboard-tester" tabindex="0">
-    <div class="under">
-      <div class="nav">
-        <span>层</span>
-        <el-select v-model="tier" placeholder="Select" class="nav_Select">
-          <el-option
-            v-for="item in maxtier"
-            :key="item-1"
-            :label="item-1"
-            :value="item-1"
-          />
-        </el-select>        
-      </div>
-      <div class="keyboard-container">
-        <div v-for="(row, rowIndex) in keyboardLayout" :key="rowIndex" class="keyboard-row">
-          <div 
-            v-for="(key, keyIndex) in row" 
-            :key="`${rowIndex}-${keyIndex}`"
-            :class="['key', { 
-              active: pressedKeys.has(key.code), 
-              empty: key.empty,
-              axisSelected: key.selected,
-              calibrated: isCalibrated(key),
-              calibrating: isKeyCalibrating(key)
-            }]"
-            @mousedown="key.type === 'key' && toggleKeyboardKey(key, $event)"
-            :style="{
-              width: key.width + 'px',
-              height: key.height + 'px',
-              '--row-span': key.isTall ? 2 : 1,
-              'background-color': getKeyColor(key),
-              'margin-right': keyIndex === row.length - 1 ? '0' : '4px'
-            }"
-            draggable="true"
-            @dragstart="handleDragStart($event, key)"
-            @dragend="handleDragEnd"
-          >
-              <div v-if="key.type === 'key'" class="key-label">
-              <template v-if="activeTab === 'performance'">
-                <div class="key-value">{{ key.values[tier] }}</div>
-                <div v-if="adParams[key.code]" class="key-params">
-                  <template v-if="adParams[key.code].rtmode === 0">
-                    <div class="single-param top-center"> {{ adParams[key.code].norm_press_distance }}</div>
-                  </template>
-                  <template v-else-if="adParams[key.code].rtmode === 1">
-                    <div class="multi-param top-left"> {{ adParams[key.code].norm_press_distance }}</div>
-                    <div class="multi-param top-right"> {{ adParams[key.code].dead_zone_bottom }}</div>
-                    <div class="multi-param bottom-left"> {{ adParams[key.code].SEN_PRESS }}</div>
-                    <div class="multi-param bottom-right"> {{ adParams[key.code].SEN_RETURN }}</div>
-                  </template>
-                </div>
-              </template>
-              <template v-else-if="activeTab === 'calibration'">
-                <div v-if="calibrationData[key.code]" class="calibration-params">
-                  <div class="calibration-top">{{ calibrationData[key.code].val1 }}</div>
-                  <div class="key-value">{{ key.values[tier] }}</div>
-                  <div class="calibration-bottom">{{ calibrationData[key.code].val2 }}</div>
-                </div>
-                <div v-else  class="calibration-params">
-                  <div class="key-value">{{ key.values[tier] }}</div>
-                </div>
-              </template>
-
-              <template v-else-if="activeTab === 'dks'">
-                <div  class="calibration-params">
-                  <div class="key-value">{{ key.values[tier] }}</div>
-                  <div v-if="dksStatus[key.code] === 1" class="dks-indicator">DKS1</div>
-                  <div v-if="dksStatus[key.code] === 2" class="dks-indicator">DKS2</div>
-                </div>
-              </template>
-
-              <template v-else-if="activeTab === 'socd'">
-                <div  class="calibration-params">
-                  <div class="key-value">{{ key.values[tier] }}</div>
-                  <div v-if="socdStatus[key.code] === 1" class="dks-indicator">SOCD1</div>
-                  <div v-if="socdStatus[key.code] === 2" class="dks-indicator">SOCD2</div>
-                </div>
-              </template>
-              <template v-else>
-                <div class="key-value">{{ key.values[tier] }}</div>
-              </template>
-            </div>
-          </div>
-        </div>
-      </div>
+  <div class="settings-container">
+    <div class="settings-header">
+      <h2><i class="el-icon-setting"></i> 键盘设置</h2>
+      <el-divider />
     </div>
-    
-    <div class="status">
-      <div class="tab-buttons">
-        <button v-for="tab in tabs" 
-                :key="tab.id" 
-                :class="{ active: activeTab === tab.id }"
-                @click="changeactiveTab( tab.id)">
-          {{ tab.label }}
-        </button>
-      </div>
-      <div class="tab-content">
-        <div v-if="activeTab === 'switch'">
-          <div class="switch-content">
-          <!-- 左侧按钮组 -->
-          <div class="button-group">
-            <button class="axis-button" @click="selectWASD">选择WASD</button>
-            <button class="axis-button" @click="selectAll">全选</button>
-            <button class="axis-button" @click="deselectAll">全不选</button>
-            <button class="axis-button save-button" @click="saveChanges">保存更改</button>
+
+    <!-- 设置主区域 -->
+    <div class="settings-main">
+      <!-- 声音设置卡片 -->
+      <el-card class="setting-card">
+        <template #header>
+          <div class="card-header">
+            <i class="el-icon-headset"></i>
+            <span>系统</span>
           </div>
-          <!-- 右侧轴体选择 -->
-          <div class="axis-selection">
-            <h3>选择轴体类型</h3>
-            <div class="axis-options">
-              <div 
-                v-for="axis in axisTypes" 
-                :key="axis.id"
-                :class="['axis-option', { selected: selectedAxis === axis.id }]"
-                @click="selectAxis(axis.id)"
-              >
-                <div class="axis-color" :style="{ backgroundColor: axis.color }"></div>
-                <div class="axis-name">{{ axis.name }}</div>
-              </div>
-              </div>
-            </div>
-          </div>
+        </template>
+
+        <div class="setting-item">
+          <el-button type="success" @click="showFirmwareDialog = true">更新固件</el-button>
         </div>
-        <div v-if="activeTab === 'calibration'">
-          <div class="axis-selection">
-            <h3>选择轴体类型</h3>
-            <pre>校准步骤：
-1.需校准操作请先点击【开始校准】按钮，等待约5S
-2.对需校准的按键以平时正常的按键力度按到底部并进行按键晃动，直到按键显示绿色时说明校准成功
-3. 对需要校准的按键全部校准OK后点击【保存校准】
-惫注¡
-若按校准步骤2未校准成功的按键，可逐步增加按压力度并进行按键晃动，直到按键变绿色校准成功。</pre>
+      </el-card>
+
+      <!-- 设备设置卡片 -->
+      <el-card class="setting-card">
+        <template #header>
+          <div class="card-header">
+            <i class="el-icon-connection"></i>
+            <span>设备连接设置</span>
           </div>
-          <button        
-            class="calibration-button" 
-            :class="{
-              'start-calibration': !isCalibrating,
-              'save-calibration': isCalibrating}"
-            @click="saveChanges"
-          >
-            {{ isCalibrating  ? '保存校准' : '开始校准' }}
-          </button>
-          <div v-if="isCalibrating" class="calibration-progress">
-            校准进行中... 请按键进行校准
-          </div>
+        </template>
+
+        <!-- 修改设备连接部分 -->
+        <div class="setting-item">
+          <span class="label">设备状态：</span>
+          <el-tag :type="!useUserstore.isConnecting ? 'success' : 'danger'">
+            {{ !useUserstore.isConnecting ? '已连接' : '未连接' }}
+          </el-tag>
+          <span v-if="!useUserstore.isConnecting" class="device-info">
+            {{ useUserstore.keyboard.name }}
+          </span>
         </div>
-        <div v-if="activeTab === 'performance'">
-          <div class="switch-content">
-            <!-- 左侧按钮组 -->
-            <div class="button-group">
-              <button class="axis-button" @click="selectWASD">选择WASD</button>
-              <button class="axis-button" @click="selectAll">全选</button>
-              <button class="axis-button" @click="deselectAll">全不选</button>
-              <button class="axis-button save-button" @click="saveChanges">保存更改</button>
-            </div>
-            <!-- 右侧轴体选择 -->
-            <div class="axiser-selection" style="margin-top: -30px;">
-              <div class="selection1">
-                <h3>设置触发键程(单位:mm)</h3>
-                <pre>
-      非RT模式:等同于传统键盘的触发位置点
-      RT模式:代表顶部死区
-                </pre>
-                <div class="selection2">
-                  <img src="@/assets/img/image.png" alt=""/>
-                  <label>触发键程: {{ triggerDistance }}</label>
-                  <el-slider 
-                    v-model="triggerDistance" 
-                    vertical 
-                    height="120px" 
-                    :min="currentMin" 
-                    :max="currentMax" 
-                    :step="0.01"
-                  />
-                </div>
-              </div>
-              <div class="selection1">
-                <h3>快速触发（单位:mm）</h3>
-                <span>按下灵敏度: {{ pressSensitivity }}</span>
-                <el-slider 
-                  v-model="pressSensitivity" 
-                  :min="0.01" 
-                  :max="1" 
-                  :step="0.01"
-                  :disabled="!enableRT"
-                />
-                <span>抬起灵敏度: {{ returnSensitivity }}</span>
-                <el-slider 
-                  v-model="returnSensitivity" 
-                  :min="0.01" 
-                  :max="1" 
-                  :step="0.01"
-                  :disabled="!enableRT"
-                />
-              </div>
-              <div class="selection1">
-                <div class="switchselect">
-                  <span>RT模式</span>
-                  <el-switch v-model="enableRT" @change="handleRTModeChange" active-color="#13ce66" inactive-color="#ff4949" />
-                </div>
-                <h3>死区设置(单位:mm)</h3>
-                <pre>
-      顶部死区是为了减少误触，
-      底部死区是为了减少断触底部死区
-                </pre>
-                <div class="selection2">
-                  <el-slider 
-                    v-model="deadZoneBottom" 
-                    vertical 
-                    height="120px" 
-                    :min="0" 
-                    :max="1" 
-                    :step="0.01"
-                    :disabled="!enableRT"
-                  />
-                  <label>顶部死区: {{ deadZoneBottom }}</label>
-                </div>
-              </div>
-            </div>
-          </div>
+
+        <div class="setting-item">
+          <el-button type="success" @click="connectDevice" :disabled="!useUserstore.isConnecting"
+            :loading="isConnected">
+            <i class="el-icon-link"></i>
+            {{ isConnected ? '连接中...' : '连接设备' }}
+          </el-button>
+          <el-button type="danger" @click="disconnectDevice" :disabled="useUserstore.isConnecting">
+            <i class="el-icon-close"></i> 断开连接
+          </el-button>
         </div>
-        <div v-if="activeTab === 'dks'">
-          <div class="switch-content">
-            <div class="left-cavnos">
-              <div class="dks-matrix-container">
-                <div class="concave-matrix-container">
-                  <div class="bgpage"></div>
-                  <svg class="concave-lines-layer" ref="concaveLinesLayer">
-                    <line 
-                      v-for="(line, index) in concaveLines" 
-                      :key="'cline-'+index"
-                      :x1="line.x1" 
-                      :y1="line.y1" 
-                      :x2="line.x2" 
-                      :y2="line.y2"
-                      :class="'line-color-' + line.colorIndex"
-                      stroke-linecap="round"
-                    />
-                  </svg>
-                  <div class="concave-points-container">
-                    <div 
-                      :class="['concave-point', 'point-top-left', { 'active': isPointActive(0) }]"
-                      @mousedown="startConcaveDrawing($event, 0)"
-                      @drop="onConcaveDrop($event, 0)"
-                      @dragover.prevent
-                      @mouseup="stopDrawing"
-                    >
-                      <div class="point-circle" :style="{ backgroundColor: getCircleColor(0) }">
-                        <div v-if="selectedKey[0].value" class="key-value-display">
-                          {{ selectedKey[0].value }}
-                        </div>
-                        <div v-if="selectedKey[0].value" class="remove-btn" @click.stop="removeSelectedKey(0)">
-                          ×
-                        </div>
-                      </div>
-                      <div class="point-label" style="margin-top: -30px; margin-left: -90px;">↓ 0.4mm</div>
-                    </div>
-                    <div 
-                      :class="['concave-point', 'point-bottom-left', { 'active': isPointActive(1) }]"
-                      @mousedown="startConcaveDrawing($event, 1)"
-                      @drop="onConcaveDrop($event, 1)"
-                      @dragover.prevent
-                      @mouseup="stopDrawing"
-                    >
-                      <div class="point-circle" :style="{ backgroundColor: getCircleColor(1) }">
-                        <div v-if="selectedKey[1].value" class="key-value-display">
-                          {{ selectedKey[1].value }}
-                        </div>
-                        <div v-if="selectedKey[1].value" class="remove-btn" @click.stop="removeSelectedKey(1)">
-                          ×
-                        </div>
-                      </div>
-                      <div class="point-label" style="margin-top: -30px; margin-left: -90px;">↓ 2.9mm</div>
-                    </div>
-                    <div 
-                      :class="['concave-point', 'point-bottom-right', { 'active': isPointActive(2) }]"
-                      @mousedown="startConcaveDrawing($event, 2)"
-                      @drop="onConcaveDrop($event, 2)"
-                      @dragover.prevent
-                      @mouseup="stopDrawing"
-                    >
-                      <div class="point-circle" :style="{ backgroundColor: getCircleColor(2) }">
-                        <div v-if="selectedKey[2].value" class="key-value-display">
-                          {{ selectedKey[2].value }}
-                        </div>
-                        <div v-if="selectedKey[2].value" class="remove-btn" @click.stop="removeSelectedKey(2)">
-                          ×
-                        </div>
-                      </div>
-                      <div class="point-label" style="margin-top: -30px; margin-left: 100px;">↑ 2.9mm</div>
-                    </div>
-                    
-                    <!-- 右上点 (4) -->
-                    <div 
-                      :class="['concave-point', 'point-top-right', { 'active': isPointActive(3) }]"
-                      @mousedown="startConcaveDrawing($event, 3)"
-                      @drop="onConcaveDrop($event, 3)"
-                      @dragover.prevent
-                      @mouseup="stopDrawing"
-                    >
-                      <div class="point-circle" :style="{ backgroundColor: getCircleColor(3) }">
-                        <div v-if="selectedKey[3].value" class="key-value-display">
-                          {{ selectedKey[3].value }}
-                        </div>
-                        <div v-if="selectedKey[3].value" class="remove-btn" @click.stop="removeSelectedKey(3)">
-                          ×
-                        </div>
-                      </div>
-                      <div class="point-label" style="margin-top: -30px; margin-left: 100px;">↑ 0.4mm</div>
-                    </div>
-                  </div>
-              </div>
-            </div>
-            <div class="matrix-controls">
-              <button class="matrix-btn" @click="clearAll">清除所有</button>
-              <button class="matrix-btn save-btn" @click="saveMatrix">生效dks</button>
-              <button class="matrix-btn save-btn" @click="clearMatrix">清除dks</button>
-            </div>
+        <span v-if="useUserstore.isConnecting">{{ deviceStatus }}</span>
+      </el-card>
+
+
+      <!-- 其他设置卡片 -->
+            <el-card class="get-config">
+        <template #header>
+          <div class="card-header">
+            <i class="el-icon-connection"></i>
+            <span>获取配置</span>
           </div>
-              <div class="axis-selection">
-                <div class="dks-keyboard-popup">
-                  <div class="status">
-                    <!-- <div class="seleters">
-                      <div class="radio-group">
-                        <el-radio-group v-model="currentDisplayLayout" size="small">
-                          <el-radio-button label="main">主键盘</el-radio-button>
-                          <el-radio-button label="function">功能键</el-radio-button>
-                        </el-radio-group>
-                      </div>
-                    </div> -->
-                    <div class="keyboard-display">
-                      <div v-for="(row, rowIndex) in displayKeyboardLayout" 
-                          :key="'display-'+rowIndex" 
-                          class="keyboard-row_under">
-                        <div 
-                          v-for="(key, keyIndex) in row" 
-                          :key="'display-'+rowIndex+'-'+keyIndex"
-                          :class="['key', { 
-                            active: pressedKeysPopup.has(key.code), 
-                            empty: key.type === 'empty',
-                            tall: key.isTall,
-                            selected: selectedKeys.some(k => k.matrix.join(',') === key.matrix.join(','))
-                          }]"
-                          @click="assignKeyToLeft(key)"
-                          @mouseenter="highlightKey(key)"
-                          @mouseleave="unhighlightKey(key)"
-                          draggable="true"
-                          @dragstart="handleDragStart($event, key)"
-                          @dragend="handleDragEnd($event)"
-                          :style="{
-                            width: key.width + 'px',
-                            height: key.isTall ? (baseKeyHeight_under * 2.25) + 'px' : baseKeyHeight_under + 'px',
-                            'margin-left': key.marginLeft + 'px',
-                          }"
-                        >
-                          <div v-if="key.type === 'key'" class="key-label">
-                            <div class="key-value">{{ key.value }}</div>
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
+        </template>
+        <el-row style="background:#fff;padding:16px 16px 0;margin-bottom:32px;">
+          <div style="margin-top: 20px;">
+            <el-input type="textarea" :rows="5" placeholder="输入要发送的数据（16进制，用空格分隔，例如：01 A2 B3 ...）" v-model="inputData"
+              style="margin-bottom: 10px;" />
+            <el-button type="success" @click="sendHIDData">发送数据</el-button>
           </div>
-          <div v-if="activeTab === 'socd'">
-            <div class="socd-container">
-              <div class="socd-content">
-                <div class="selected-keys">
-                  <div class="key-text">
-                    <span>键1</span>
-                    <span style="margin-left: 110px;">键2</span>
-                  </div>
-                  <div class="key-pair">
-                    <div 
-                      class="key-display" 
-                      :class="{ active: socdKeys[0], 'selecting': selectingSocdKeyIndex === 0 }"
-                      @drop="onSocdDrop($event, 0)"
-                      @dragover.prevent
-                      @dragenter="onSocdDragEnter($event, 0)"
-                      @dragleave="onSocdDragLeave($event, 0)"
-                      @click="selectSocdKey(0)"
-                    >
-                      {{ socdKeys[0] ? socdKeys[0].value : '选择键1' }}
-                      <span v-if="socdKeys[0]" class="remove-key" @click.stop="removeKey(0)">×</span>
-                    </div>
-                    <div class="connector">+</div>
-                    <div 
-                      class="key-display" 
-                      :class="{ active: socdKeys[1], 'selecting': selectingSocdKeyIndex === 1 }"
-                      @drop="onSocdDrop($event, 1)"
-                      @dragover.prevent
-                      @dragenter="onSocdDragEnter($event, 1)"
-                      @dragleave="onSocdDragLeave($event, 1)"
-                      @click="selectSocdKey(1)"
-                    >
-                      {{ socdKeys[1] ? socdKeys[1].value : '选择键2' }}
-                      <span v-if="socdKeys[1]" class="remove-key" @click.stop="removeKey(1)">×</span>
-                    </div>
-                  </div>
-                </div>
-                <div class="mode-selection">
-                  <label>模式：</label>
-                  <el-select v-model="selectedSocdMode" placeholder="选择SOCD模式">
-                    <el-option
-                      v-for="mode in socdModes"
-                      :key="mode.value"
-                      :label="mode.label"
-                      :value="mode.value"
-                    />
-                  </el-select>
-                </div>
-                <div class="actions">
-                  <button class="btn apply" @click="applySocd">应用</button>
-                  <button class="btn clear" @click="clearSocd">清除</button>
-                </div>
-              </div>
-            </div>
+          <div v-if="receivedData.length > 0" style="margin-top: 20px;">
+            <h4>接收到的数据：</h4>
+            <el-input type="textarea" :rows="5" :value="receivedData" readonly />
           </div>
-      </div>
+        </el-row>
+      </el-card>
+    </div>
+
+    <!-- 底部操作栏 -->
+    <div class="settings-footer">
+      <el-button type="primary" @click="saveSettings">
+        <i class="el-icon-check"></i> 保存设置
+      </el-button>
+      <el-button @click="resetSettings">
+        <i class="el-icon-refresh-left"></i> 恢复默认
+      </el-button>
     </div>
   </div>
+      <el-dialog v-model="showFirmwareDialog" title="固件更新" width="80vw" style="margin-top: 20px;">
+        <div class="firmware-update-dialog">
+          <el-upload
+            class="firmware-upload"
+            drag
+            action=""
+            :auto-upload="false"
+            :on-change="handleFirmwareFileChange"
+            :show-file-list="false"
+            accept=".ykm"
+          >
+            <el-icon class="el-icon--upload"><upload-filled /></el-icon>
+            <div class="el-upload__text">
+              拖拽固件文件到此处或 <em>点击选择</em>
+            </div>
+            <template #tip>
+              <div class="el-upload__tip">
+                仅支持 .ykm 格式的固件文件
+              </div>
+            </template>
+          </el-upload>
+
+          <div v-if="selectedFirmware" class="firmware-info">
+            <h4>选中的固件:</h4>
+            <p>{{ selectedFirmware.name }}</p>
+            <p>大小: {{ (selectedFirmware.size / 1024).toFixed(2) }} KB</p>
+            <p v-if="firmwareBuildDate">构建日期: {{ firmwareBuildDate }}</p>
+          </div>
+
+          <div class="progress-section" v-if="flashingInProgress">
+            <p>刷写进度:</p>
+            <el-progress :percentage="flashProgress" :status="flashStatus" />
+            <p class="log-output">{{ flashLog }}</p>
+          </div>
+
+          <div class="dialog-buttons" style="height: 100px; overflow: auto;">
+            <el-button 
+              type="primary" 
+              :disabled="!selectedFirmware || flashingInProgress"
+              @click="startFlashing"
+            >
+              开始刷写
+            </el-button>
+            <el-button @click="showFirmwareDialog = false">取消</el-button>
+          </div>
+        </div>
+      </el-dialog>
 </template>
 
 <script setup>
-import { ref, watch, onMounted,onUnmounted, computed , nextTick } from 'vue';
+import { ref, computed } from 'vue'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import { useKeyboardStore } from '@/stores/keyboardStore'
+import { JosnGet } from "@/api/josnget";
 import useUserStore from '@/stores/useUserStore'
-import { ElMessage } from 'element-plus';
-import { getKeycodeLabel } from '@/utils/keycodes';
-import { getKeycodeName } from '@/utils/keycodes_v6';
-import { keyboardLayouts } from '@/utils/keyboard-layouts';
 
 const useUserstore = useUserStore();
-const baseKeyWidth = 55;
-const baseKeyHeight = 55;
-const pressedKeys = ref(new Set());
-const keyboardLayout = ref([]);
-const tier = ref(0);
-const maxtier = ref(0); 
-const chunkSize = 28;
-const isSettingFromKey = ref(false);
-const adParams = computed(() => useUserstore.adParams);
-const calibrationData = ref({});
-const enableRT = ref(false);
-const calibrationStatus = ref({}); // 存储按键校准状态
-const calibrationValues = ref({}); // 存储按键校准值
-const isCalibrating = ref(false);
+const keyboard = useKeyboardStore()
+const isConnected = ref(false);
+// 设备状态相关
+const deviceStatus = ref('')
+const configData = ref(null)
+const MSG_LEN = 32
+const inputData = ref('')
+const receivedData = ref('')
 
-// 添加新的响应式变量
-const triggerDistance = ref(0.1); // 设置触发键程
-const pressSensitivity = ref(0.01); // 按下灵敏度
-const returnSensitivity = ref(0.01); // 抬起灵敏度
-const deadZoneBottom = ref(0.1); // 顶部死区
-const currentKey = ref(null); // 当前选中的按键
+// 固件更新相关状态
+const showFirmwareDialog = ref(false)
+const selectedFirmware = ref(null)
+const firmwareBuildDate = ref('')
+const flashProgress = ref(0)
+const flashStatus = ref('')
+const flashLog = ref('')
+const flashingInProgress = ref(false)
 
-// 添加DKS相关的响应式变量
-const currentDisplayLayout = ref('main');
-const baseKeyWidth_under = 40;
-const baseKeyHeight_under = 30;
-const displayKeyboardLayout = ref([]);
-const pressedKeysPopup = ref(new Set());
-const selectedKeys = ref([]);
-const selectedAxis = ref(0);
-
-const selectedKey = ref(Array(4).fill().map(() => ({ value: null, matrix: null })));
-const matrixData = ref(Array(4).fill().map(() => Array(4).fill(false)));
-const isDrawing = ref(false);
-const startCell = ref(null);
-const drawnLines = ref([]);
-const activeLeftIndex = ref(null); // 当前选中的左侧单元格索引
-const highlightedKey = ref(null); // 当前高亮的键盘键
-const dksStatus = ref({});
-const selectedDksKey = ref(null);
-const verticalLines = ref([]);
-const isVerticalDrawing = ref(false);
-const startSegment = ref(null);
-const dksParams = ref({
-  funcCode: 0x37,
-  subCode: 0x37,
-  dataType: 0x31, // 0x31: DKS生效, 0x32: 清除DKS
-  dataLength: 0x10,
-  keyFlag: 0x7F, // 0x7F: DKS生效, 0xFF: 清除DKS
-  rowCol: 0,
-  layer: 0,
-  keycodes: [0, 0, 0, 0], // 四个位置的键值
-  stateBytes: new Array(12).fill(0) // 12个状态字节
-});
-
-const socdModes = ref([
-  { value: 0x1, label: '后覆盖' },
-  { value: 0x2, label: '键1优先' },
-  { value: 0x3, label: '键2优先' },
-  { value: 0x4, label: '相抵消' }
-]);
-
-// SOCD相关状态
-const socdKeys = ref([null, null]);
-const selectedSocdMode = ref(0x1); // 默认后覆盖
-const socdStatus = ref({});
-const selectingSocdKeyIndex = ref(null);
-const concaveLines = ref([]);
-const isConcaveDrawing = ref(false);
-const startConcavePoint = ref(null);
-const countconve = ref([]);
-const countkey = ref([]);
-
-const tabs = [
-  { id: 'switch', label: '轴体' },
-  { id: 'calibration', label: '按键校准' },
-  { id: 'performance', label: '性能' },
-  { id: 'dks', label: 'DKS' },
-  { id: 'socd', label: 'SOCD' }
-];
-const activeTab = ref('performance');
-const axisTypes = ref([
-  { id: 17, name: '佳达隆瓷玉轴', color: '#00FF00' ,max : 3.3},
-  { id: 33, name: 'V轴', color: '#FFFF00' ,max: 3.3},
-]);
-
-const maxRowWidth = computed(() => {
-  let max = 0;
-  keyboardLayout.value.forEach(row => {
-    const rowWidth = row.reduce((sum, key) => sum + key.width + 4, 0);
-    if (rowWidth > max) max = rowWidth;
-  });
-  return max + 15;
-});
-
-const currentMax = computed(() => {
-  if (!currentKey.value) return 3.3;
-  const keyCode = currentKey.value.code;
-  const adParam = adParams.value[keyCode];
-  if (!adParam) return 3.3;
-  const axis = axisTypes.value.find(a => a.id === adParam.zhouti_type);
-  return axis ? axis.max : 3.3;
-});
-
-const currentMin = computed(() => {
-  if (!currentKey.value) return 0.1;
-  const keyCode = currentKey.value.code;
-  const adParam = adParams.value[keyCode];
-  if (!adParam) return 0.1;
-  return adParam.rtmode === 1 ? 0 : 0.1;
-});
-
-watch(() => useUserstore.keyboard, (newVal) => {
-    generateKeyboardLayout();  
-    if (useUserstore.keymapData && useUserstore.keymapData.length > 0) {
-      updateKeyValues();
-    } else {
-      fetchKeymapData();
-    }
-});
-
-const selectAxis = (axisId) => {
-  selectedAxis.value = axisId;
-};
-
-onMounted(() => {
-  if (useUserstore.keyboard) {
-    generateDisplayKeyboardLayout();
-    generateKeyboardLayout();  
-    fetchAdParams();
-    if (useUserstore.keymapData && useUserstore.keymapData.length > 0) {
-      updateKeyValues();
-    } else {
-      fetchKeymapData();
+// 处理固件文件选择
+const handleFirmwareFileChange = (file) => {
+  selectedFirmware.value = file.raw
+  firmwareBuildDate.value = ''
+  flashLog.value = ''
+  
+  // 读取文件并验证基本信息
+  const reader = new FileReader()
+  reader.onload = (e) => {
+    try {
+      const firmwareData = new Uint8Array(e.target.result)
+      validateFirmware(firmwareData)
+    } catch (error) {
+      ElMessage.error('文件读取失败: ' + error.message)
     }
   }
-});
+  reader.readAsArrayBuffer(file.raw)
+}
 
-watch(tier, () => {
-  updateKeyValues();
-});
-
-// 监听滚动条变化
-watch([triggerDistance, pressSensitivity, returnSensitivity, deadZoneBottom], () => {
-    if (isSettingFromKey.value) {
-    isSettingFromKey.value = false;
-    return;
+// 验证固件文件
+const validateFirmware = async (firmwareData) => {
+  // 检查文件头签名
+  const signature = String.fromCharCode(...firmwareData.slice(0, 8))
+  if (signature !== "VIALFW00" && signature !== "VIALFW01") {
+    ElMessage.error('无效的固件签名')
+    return false
   }
-  const selectedKeys = [];
-    keyboardLayout.value.forEach(row => {
-      row.forEach(key => {
-        if (key.type === 'key' && key.selected) {
-          selectedKeys.push(key);
-        }
-    });
-  });
-  selectedKeys.forEach(key => {
-    const keyCode = key.code;
-    const adParam = adParams.value[keyCode];
-    if (adParam) {
-      if (adParam.rtmode === 0) {
-        adParam.norm_press_distance = triggerDistance.value;
-      } else if (adParam.rtmode === 1) {
-        adParam.norm_press_distance = triggerDistance.value;
-        adParam.SEN_PRESS = pressSensitivity.value;
-        adParam.SEN_RETURN = returnSensitivity.value;
-        adParam.dead_zone_bottom = deadZoneBottom.value;
-      }
-      useUserstore.updateAdParam(keyCode, adParam);
+
+  // 提取构建时间戳
+  const timestampData = firmwareData.slice(16, 24)
+  let timestamp = 0
+  for (let i = 0; i < 8; i++) {
+    timestamp += timestampData[i] * Math.pow(256, i)
+  }
+  
+  const buildDate = new Date(timestamp * 1000)
+  firmwareBuildDate.value = buildDate.toUTCString()
+  addLog(`固件构建日期: ${firmwareBuildDate.value}`)
+  const expectedHash = firmwareData.slice(32, 64)
+  const payload = firmwareData.slice(64)
+  const actualHash = await crypto.subtle.digest('SHA-256', payload)
+  const actualHashArray = new Uint8Array(actualHash)
+  let hashesMatch = true
+  for (let i = 0; i < 32; i++) {
+    if (expectedHash[i] !== actualHashArray[i]) {
+      hashesMatch = false
+      break
     }
-  });
-});
-
-// 监听RT模式开关
-watch(enableRT, (newVal) => {
-  if (isSettingFromKey.value) {
-    isSettingFromKey.value = false;
-    return;
   }
-  const selectedKeys = [];
-  keyboardLayout.value.forEach(row => {
-    row.forEach(key => {
-      if (key.type === 'key' && key.selected) {
-        selectedKeys.push(key);
-      }
-    });
-  });
-  selectedKeys.forEach(key => {
-    const keyCode = key.code;
-    const adParam = adParams.value[keyCode];
-    if (adParam) {
-      adParam.rtmode = newVal ? 1 : 0;
-      if (newVal) {
-        adParam.norm_press_distance = triggerDistance.value;
-        adParam.SEN_PRESS = pressSensitivity.value;
-        adParam.SEN_RETURN = returnSensitivity.value;
-        adParam.dead_zone_bottom = deadZoneBottom.value;
-      } else {
-        adParam.norm_press_distance = triggerDistance.value;
-        adParam.dead_zone_bottom = deadZoneBottom.value;
-      }
-      useUserstore.updateAdParam(keyCode, adParam);
+  if (!hashesMatch) {
+    ElMessage.error('固件完整性校验失败')
+    return false
+  }
+  addLog('固件验证通过')
+  return true
+}
+
+// 添加日志
+const addLog = (message) => {
+  const timestamp = new Date().toLocaleTimeString()
+  flashLog.value += `[${timestamp}] ${message}\n`
+}
+
+// 开始刷写固件
+const startFlashing = async () => {
+  if (!selectedFirmware.value) {
+    ElMessage.error('请先选择固件文件')
+    return
+  }
+
+  
+  flashingInProgress.value = true
+  flashProgress.value = 0
+  flashStatus.value = ''
+  flashLog.value = ''
+  
+  try {
+    const reader = new FileReader()
+    reader.onload = async (e) => {
+      const firmwareData = new Uint8Array(e.target.result)
+      await flashFirmware(firmwareData)
     }
-  });
-});
-
-const handleRTModeChange = (newVal) => {
-  isSettingFromKey.value = true;
-  setTimeout(() => {
-    isSettingFromKey.value = false;
-  }, 10);
-  const selectedKeys = [];
-  keyboardLayout.value.forEach(row => {
-    row.forEach(key => {
-      if (key.type === 'key' && key.selected) {
-        selectedKeys.push(key);
-      }
-    });
-  });
-  if (selectedKeys.length === 0) {
-    ElMessage.warning('请至少选择一个按键');
-    return;
-  }
-  selectedKeys.forEach(key => {
-    const keyCode = key.code;
-    const adParam = adParams.value[keyCode];
-    if (adParam) {
-      adParam.rtmode = newVal ? 1 : 0;
-      if (newVal) {
-        adParam.norm_press_distance = triggerDistance.value;
-        adParam.SEN_PRESS = pressSensitivity.value;
-        adParam.SEN_RETURN = returnSensitivity.value;
-        adParam.dead_zone_bottom = deadZoneBottom.value;
-      } else {
-        adParam.norm_press_distance = triggerDistance.value;
-        adParam.dead_zone_bottom = deadZoneBottom.value;
-      }
-      useUserstore.updateAdParam(keyCode, adParam);
-    }
-  });
-  nextTick(() => {
-    keyboardLayout.value = [...keyboardLayout.value];
-    isSettingFromKey.value = false;
-  });
-};
-
-const changeactiveTab = (tab) => {
-  activeTab.value = tab;
-  deselectAll();
-  calibrationStatus.value = {};
-  calibrationData.value = {};
-  dksStatus.value = {};
-  socdStatus.value = {};
-  if(tab === 'switch'){
-    keyboardLayout.value = keyboardLayout.value.map(rowArr => {
-      return rowArr.map(k => {
-        if (k.type === 'key') {
-          return {
-            ...k,
-            color: k.color
-          };
-        }
-        return '#444';
-      });
-    });
-  }
-  if (tab === 'dks') {
-    fetchDKSData();
-    selectedDksKey.value = null;
-    clearAll();
-  }
-  if (tab === 'socd') {
-    initSocd();
+    reader.readAsArrayBuffer(selectedFirmware.value)
+  } catch (error) {
+    addLog(`错误: ${error.message}`)
+    flashStatus.value = 'exception'
+    flashingInProgress.value = false
   }
 }
 
-// 生成键盘布局
-const generateKeyboardLayout = () => {
-  const layout = [];
-  maxtier.value = useUserstore.maxtier;
-  let keyIndex = 0;
-  const keyboardData = useUserstore.keyboard;
-  keyboardData.layouts?.keymap.forEach((row, rowIndex) => {
-    const newRow = [];
-    let currentWidth = baseKeyWidth;
-    row.forEach(item => {
-      if (typeof item === 'string') {
-        const matrix = item.split(',').map(Number);
-        const row = matrix[0];
-        const col = matrix[1];
-        const axisInfo = useUserstore.getAxisForKey(row, col);
-        newRow.push({
-          type: 'key',
-          code: `key-${row}-${col}`,
-          matrix: matrix,
-          width: currentWidth,
-          height: baseKeyHeight,
-          index: keyIndex++,
-          values: [],
-          selected: false,
-          axisType: axisInfo?.id || 0,
-          color: axisInfo?.color || ''
-        });
-        currentWidth = baseKeyWidth;
-      } else if (item.w) {
-        currentWidth = item.w * baseKeyWidth;
-      }
-    });
-    layout.push(newRow);
-  });
-  keyboardLayout.value = layout;
-  if (useUserstore.keymapData && useUserstore.keymapData.length > 0) {
-    updateKeyValues();
-  }
-};
-
-const fetchKeymapData = async () => {
-  if (!useUserstore.hidDevice || !useUserstore.hidDevice.opened) {
-    ElMessage.warning('设备未连接，无法获取键盘映射数据');
-    return;
-  }
-  const rows = useUserstore.keyboard.matrix.rows;
-  const cols = useUserstore.keyboard.matrix.cols;
-  const totalKeyBytes = rows * cols * maxtier.value * 2;
-  try {
-    const keymapData = new Uint8Array(totalKeyBytes);
-    let offset = 0;
-    while (offset < totalKeyBytes) {
-      const currentChunkSize = Math.min(chunkSize, totalKeyBytes - offset);
-      const command = new Uint8Array(32);
-      command[0] = 0x12;
-      command[1] = (offset >> 8) & 0xFF;
-      command[2] = offset & 0xFF;
-      command[3] = currentChunkSize;
+const setBootloader =async () => {
+  const command = new Uint8Array(32);
+  command[0] = 0x39; 
+  if(useUserstore.hidDevice && useUserstore.hidDevice.opened){
       await useUserstore.hidDevice.sendReport(0x0, command);
-      const response = await waitForDeviceResponse(2000);
-      if (response && response.length >= 4 && 
-          response[0] === 0x12 && 
-          response[1] === command[1] && 
-          response[2] === command[2] && 
-          response[3] === command[3]) {
-        const dataStart = 4;
-        const dataEnd = dataStart + currentChunkSize;
-        const responseData = response.slice(dataStart, dataEnd);
-        keymapData.set(responseData, offset);
-        offset += currentChunkSize;
-      }
-    }
-    useUserstore.setKeymapData(keymapData);
-    updateKeyValues();
-  } catch (error) {
-    ElMessage.error(`获取键盘映射数据失败: ${error.message}`);
   }
-};
-
-// 从设备获取AD参数
-const fetchAdParams = async () => {  
-    const command = new Uint8Array(32);
-    command[0] = 0x38; // func
-    command[1] = 0x38; // code
-    command[2] = 0x30; // key_param
-    await useUserstore.hidDevice.sendReport(0x0, command);
-    let adc_up_head = await waitForResponse();
-    let try_count = 10;
-    let e_flag = 0;
-    while (try_count > 0) {
-      if (adc_up_head && adc_up_head.length === 32 && 
-          adc_up_head[0] === 0xAA && adc_up_head[1] === 0x55) {
-        e_flag = 1;
-      }
-      if (e_flag) {
-        break;
-      }
-      try_count--;
-      adc_up_head = await waitForResponse();
+  addLog('等待设备进入Bootloader模式...');
+  await new Promise(resolve => setTimeout(resolve, 2000));
+    const devices = await navigator.hid.getDevices();
+    console.log(devices);
+    
+    const bootloaderDevice = devices.find(device => 
+      device.vendorId === 0x1234 && device.productId === 0x5678
+    );
+      if (!bootloaderDevice) {
+    addLog('未找到Bootloader设备，请确保设备已进入Bootloader模式');
+    throw new Error('未找到Bootloader设备');
+  }
+  
+    useUserstore.hidDevice = bootloaderDevice;
+    addLog(`找到Bootloader设备: ${bootloaderDevice.productName}`);
+    
+    await sleep1Seconds();
+    if (devices.length === 0) {
+      deviceStatus.value = "未选择任何设备"
+      return
     }
-    let max_try = 10;
-    let adc_param; 
-    while (max_try > 0) {
-      adc_param = await waitForResponse();  
-      if (adc_param[0] === 0x28 && adc_param[1] === 0x01) {
-        if (adc_param[2] === 0xFF) {
-          const row_col = adc_param[3];
-          const row = row_col >> 5;       // 高5位为行号
-          const col = row_col & 0x1F;     // 低5位为列号
-          const rtmode = adc_param[4];
-          const dead_zone_bottom  = ((adc_param[8] << 8) | adc_param[7])/1000;        // 小端序
-          const SEN_PRESS = ((adc_param[10] << 8) | adc_param[9])/1000;              // 小端序
-          const SEN_RETURN = ((adc_param[12] << 8) | adc_param[11])/1000;  
-          const norm_press_distance  = ((adc_param[6] << 8) | adc_param[5])/1000;     // 小端序
-          const zhouti_type = adc_param[13];
-          let zhouti_name = '未知轴体';
-          let zhouti_color = '#FFFFFF';
-          const axis = axisTypes.value.find(a => a.id === zhouti_type);
-          if (axis) {
-            zhouti_color = axis.color
-          }
-          const keyCode = `key-${row}-${col}`;
-          useUserstore.updateAdParam(keyCode, {
-            row, col, rtmode, norm_press_distance, 
-            SEN_PRESS, SEN_RETURN,dead_zone_bottom,  zhouti_type, zhouti_name, zhouti_color,
-            dead_zone_top: 0.1 // 默认顶部死区
-          });
-          keyboardLayout.value = keyboardLayout.value.map(rowArr => {
-            return rowArr.map(k => {
-              if (k.type === 'key' && k.matrix[0] === row && k.matrix[1] === col) {
-                return {
-                  ...k,
-                  color: zhouti_color
-                };
-              }
-              return k;
-            });
-          });
-        } else if (adc_param[2] === 0xFA) {
+}
 
-          break;
-        }
-      } else {
-        max_try--;
-      }
+// 刷写固件
+const flashFirmware = async (firmwareData) => {
+  addLog('准备刷写...')
+  if(!useUserstore.hidDevice.opened){
+    await useUserstore.hidDevice.open()
+  }
+
+  await  setBootloader();
+  
+  
+  // 验证固件
+  if (!validateFirmware(firmwareData)) {
+    throw new Error('固件验证失败')
+  }
+  
+  // 检查Bootloader版本
+  addLog('检查Bootloader版本...')
+  console.log('检查Bootloader版本...');
+  const versionCmd = new Uint8Array(64)
+  versionCmd.set([0x56, 0x43, 0x00]) // "VC\x00"
+  const repsont =  await sendHidReportWithRetry(versionCmd)
+  console.log(repsont);
+  
+  // 接收版本响应
+  const versionResponse = await waitForHidResponse(1000)
+  const bootloaderVersion = versionResponse[0]
+  addLog(`Bootloader版本: ${bootloaderVersion}`)
+  
+  if (bootloaderVersion !== 0 && bootloaderVersion !== 1) {
+    throw new Error('不支持的Bootloader版本')
+  }
+  
+  // 获取设备UID
+  const uidCmd = new Uint8Array(64)
+  uidCmd.set([0x56, 0x43, 0x01]) // "VC\x01"
+  await sendHidReportWithRetry(uidCmd)
+  
+  const uidResponse = await waitForHidResponse(1000)
+  const deviceUid = uidResponse.slice(0, 8)
+  const firmwareUid = firmwareData.slice(8, 16)
+  
+  addLog(`设备UID: ${arrayToHexString(deviceUid)}`)
+  addLog(`固件UID: ${arrayToHexString(firmwareUid)}`)
+  
+  // 检查UID是否匹配
+  let uidsMatch = true
+  for (let i = 0; i < 8; i++) {
+    if (deviceUid[i] !== firmwareUid[i]) {
+      uidsMatch = false
+      break
     }
-};
+  }
+  
+  if (!uidsMatch) {
+    throw new Error('固件与设备不匹配')
+  }
+  
+  // 开始刷写
+  addLog('开始刷写固件...')
+  const payload = firmwareData.slice(64)
+  const chunkSize = 64
+  const totalChunks = Math.ceil(payload.length / chunkSize)
+  
+  const flashStartCmd = new Uint8Array(64)
+  flashStartCmd.set([0x56, 0x43, 0x02]) // "VC\x02"
+  // 添加长度信息 (小端序)
+  flashStartCmd[3] = totalChunks & 0xFF
+  flashStartCmd[4] = (totalChunks >> 8) & 0xFF
+  
+  await sendHidReportWithRetry(flashStartCmd)
+  
+  // 发送固件数据
+  for (let i = 0; i < totalChunks; i++) {
+    const chunk = new Uint8Array(64)
+    const start = i * chunkSize
+    const end = Math.min(start + chunkSize, payload.length)
+    chunk.set(payload.slice(start, end))
+    
+    await sendHidReportWithRetry(chunk)
+    
+    // 更新进度
+    flashProgress.value = Math.floor((i + 1) / totalChunks * 100)
+    addLog(`刷写进度: ${flashProgress.value}%`)
+  }
+  
+  // 重启设备
+  addLog('重启设备...')
+  const rebootCmd = new Uint8Array(64)
+  rebootCmd.set([0x56, 0x43, 0x03]) // "VC\x03"
+  await sendHidReportWithRetry(rebootCmd)
+  
+  addLog('刷写完成!')
+  flashStatus.value = 'success'
+  ElMessage.success('固件刷写成功')
+  
+  // 等待一段时间后关闭对话框
+  setTimeout(() => {
+    showFirmwareDialog.value = false
+    flashingInProgress.value = false
+  }, 2000)
+}
 
+// 带重试的HID报告发送
+const sendHidReportWithRetry = async (data, retries = 200) => {
+  if (data.length !== 64) {
+    throw new Error('无效的数据长度')
+  }
+  for (let i = 0; i < retries; i++) {
+      await useUserstore.hidDevice.sendReport(0x0, data)
+      return true
+  }
+  return false
+}
 
-const waitForResponse = async () => {
+// 等待HID响应
+const waitForHidResponse = (timeout) => {
   return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      reject(new Error('设备响应超时'))
+    }, timeout)
+    
     const handler = (event) => {
-      const data = new Uint8Array(event.data.buffer);
-      resolve(data);
-    };
-    useUserstore.hidDevice.addEventListener('inputreport', handler);
-    setTimeout(() => {
-      useUserstore.hidDevice.removeEventListener('inputreport', handler);
-      resolve(null);
-    }, 2000);
-  });
+      clearTimeout(timer)
+      useUserstore.hidDevice.removeEventListener('inputreport', handler)
+      resolve(new Uint8Array(event.data.buffer))
+    }
+    
+    useUserstore.hidDevice.addEventListener('inputreport', handler)
+  })
+}
+
+// 将数组转换为十六进制字符串
+const arrayToHexString = (array) => {
+  return Array.from(array)
+    .map(byte => byte.toString(16).padStart(2, '0'))
+    .join(' ')
+}
+
+// 设备连接函数
+const connectDevice = async () => {
+  try {
+    isConnected.value = true;
+    deviceStatus.value = "正在请求设备..."
+    const devices = await navigator.hid.requestDevice({
+        filters: [{ usagePage: 0xff60, usage: 0x61 },{ usagePage: 0xda10, usage: 0x18 },{ vendorId: 0x1234, productId: 0x5678 }]
+    })
+    if (devices.length === 0) {
+      deviceStatus.value = "未选择任何设备"
+      return
+    }
+    useUserstore.hidDevice = devices[0]
+    useUserstore.name = useUserstore.hidDevice.productName;
+    deviceStatus.value = `正在连接设备: ${useUserstore.hidDevice.productName}...`
+    if(!useUserstore.hidDevice.opened){
+        await useUserstore.hidDevice.open()
+    }   
+    useUserstore.hidDevice
+    deviceStatus.value = `已连接设备: ${useUserstore.hidDevice.productName}`
+    await sleep1Seconds();
+    const hexString = inputData.value.trim()
+    const hexArray = hexString.split(/\s+/)
+    const uint8Array = new Uint8Array(32)
+    for (let i = 0; i < 32; i++) {
+      if (i < hexArray.length) {
+        uint8Array[i] = parseInt(hexArray[i], 16)
+      } else {
+        uint8Array[i] = 0
+      }
+    }
+    await useUserstore.hidDevice.sendReport(0x0, uint8Array)
+    await sleep1Seconds();
+    await fetchConfig();
+    await sleep1Seconds();
+    await sendSpecificCommand();
+    if (useUserstore.keyboard) {
+         ElMessage.success('设备连接成功');
+         useUserstore.init = false;
+         useUserstore.isConnecting = false;
+    } else {
+        throw new Error("键盘配置数据获取失败");
+    }
+  } catch (error) {
+    console.error("键盘连接失败：", error);
+    ElMessage.error(`连接失败: ${error.message || "未知错误"}`);
+  } finally {
+    isConnected.value = false;
+  }
 };
 
-// 更新用户存储中的轴体信息
-const updateUserStoreAxleInfo = () => {
-  keyboardLayout.value.forEach(row => {
-    row.forEach(key => {
-      if (key.type === 'key' && key.selected) {
-        const axisInfo = axisTypes.value.find(axis => axis.id === selectedAxis.value);
-        if (axisInfo) {
-          useUserstore.updateAxisForKey(
-            key.matrix[0], 
-            key.matrix[1], 
-            { id: axisInfo.id, name: axisInfo.name, color: axisInfo.color }
-          );
-        }
+const sendHIDData = async () => {
+    const hexString = inputData.value.trim()
+    const hexArray = hexString.split(/\s+/)
+    const uint8Array = new Uint8Array(32)
+    for (let i = 0; i < 32; i++) {
+      if (i < hexArray.length) {
+        uint8Array[i] = parseInt(hexArray[i], 16)
+      } else {
+        uint8Array[i] = 0
       }
-    });
-  });
+    }
+    await useUserstore.hidDevice.sendReport(0x0, uint8Array)
+    useUserstore.hidDevice.addEventListener("inputreport", event => {
+      const data = new Uint8Array(event.data.buffer)
+      receivedData.value = Array.from(data)
+        .map(byte => byte.toString(16).padStart(2, '0'))
+        .join(' ')
+    })    
+}
+
+const sendSpecificCommand = async () => {
+  try {
+    const command = new Uint8Array(32);
+    command[0] = 0x11; 
+    await useUserstore.hidDevice.sendReport(0x0, command);
+    const response = await waitForSpecificResponse(1000);
+    if (response && response.length >= 2 && response[0] === 0x11) {
+      useUserstore.maxtier = response[1];
+    }
+  } catch (error) {
+    console.error("发送特定命令失败:", error);
+  }
 };
 
-const updateKeyValues = () => {
-  const keymapData = useUserstore.keymapData;
-  if (!keyboardLayout.value.length || !keymapData || keymapData.length === 0) {
-    return;
-  }
-  const rows = useUserstore.keyboard.matrix.rows;
-  const cols = useUserstore.keyboard.matrix.cols;
-  const totalKeyBytes = rows * cols * maxtier.value * 2;
-  if (keymapData.length < totalKeyBytes) {
-    return;
-  }
-  keyboardLayout.value.forEach(row => {
-    row.forEach(key => {
-      if (key.type === 'key') {
-        const rowIndex = key.matrix[0];
-        const colIndex = key.matrix[1];
-        const keyIndex = rowIndex * cols + colIndex;
-        const valueOffset = (tier.value * rows * cols * 2) + (keyIndex * 2);
-        if (valueOffset + 1 < keymapData.length) {
-          const lowByte = keymapData[valueOffset];
-          const highByte = keymapData[valueOffset + 1];
-          const keyValue = (lowByte << 8) | highByte;
-          const keyName = getKeycodeName(keyValue);
-          const keyLabel = getKeycodeLabel(keyName);
-          if (!key.values) key.values = [];
-          key.values[tier.value] = keyLabel;
-        }
+const disconnectDevice = async () => {
+  useUserstore.reset();
+  isConnected.value = false;
+  ElMessage.info('设备已断开')
+}
+
+const fetchConfig = async () => {
+  configData.value = null
+  deviceStatus.value = "正在获取配置..."
+  try {
+    const sizeCmd = new Uint8Array([0xFE, 0x01])
+    await useUserstore.hidDevice.sendReport(0x0, sizeCmd)
+    const sizeData = await waitForDeviceResponse(1000)
+    if (!sizeData || sizeData.length < 4) {
+      throw new Error("获取大小失败：无效的响应")
+    }
+    const sz = new DataView(sizeData.buffer).getUint32(0, true)
+    let payload = new Uint8Array(0)
+    let block = 0
+    let remaining = sz
+    while (remaining > 0) {
+      const blockCmd = new Uint8Array([0xFE, 0x02, block & 0xFF])
+      await useUserstore.hidDevice.sendReport(0x0, blockCmd)
+      const packet = await waitForDeviceResponse(1000)
+      if (!packet) {
+        throw new Error(`获取数据块 ${block} 失败：超时`)
       }
-    });
-  });
-};
+      const chunk = packet.slice(0, Math.min(remaining, MSG_LEN))
+      payload = new Uint8Array([...payload, ...chunk])
+      remaining -= chunk.length
+      block++
+      deviceStatus.value = `接收中... (${sz - remaining}/${sz} 字节)`
+    }
+    if (payload.length > 0) {
+      try {
+        const properties = new Uint8Array(5);
+        properties.set(payload.subarray(0, 5));
+        const lc = (properties[0] >> 4) & 0x0F;
+        const lp = (properties[0] >> 2) & 0x03;
+        const pb = properties[0] & 0x03;
+        if (lc > 8 || lp > 4 || pb > 4) {
+          console.warn("检测到非标准属性，尝试使用默认值修正");
+          properties[0] = 0x03;
+        }
+        const payloadArray = Array.from(payload);
+        const result = await JosnGet(payloadArray);
+        useUserstore.keyboard = result.data
+        deviceStatus.value = "连接成功"
+      } catch (e) {
+        configData.value = { error: "解析JSON失败", raw: Array.from(payload) }
+        ElMessage.warning("配置获取成功但解析失败")
+      }
+    }
+  } catch (error) {
+    console.error("获取配置失败:", error)
+    ElMessage.error(`获取配置失败: ${error.message}`)
+    deviceStatus.value = `获取配置失败: ${error.message}`
+  }
+}
 
 const waitForDeviceResponse = (timeout) => {
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => {
-      reject(new Error('设备响应超时'));
-      useUserstore.hidDevice.removeEventListener('inputreport', handler);
-    }, timeout);
-
+      reject(new Error("设备响应超时"))
+    }, timeout)
     const handler = (event) => {
-      clearTimeout(timer);
-      useUserstore.hidDevice.removeEventListener('inputreport', handler);
-      resolve(new Uint8Array(event.data.buffer));
+      clearTimeout(timer)
+      useUserstore.hidDevice.removeEventListener("inputreport", handler)
+      resolve(new Uint8Array(event.data.buffer))
+    }
+    useUserstore.hidDevice.addEventListener("inputreport", handler)
+  })
+}
+
+const waitForSpecificResponse = (timeout) => {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      reject(new Error("响应超时"));
+      useUserstore.hidDevice.removeEventListener("inputreport", handler);
+    }, timeout);
+    const handler = (event) => {
+      const data = new Uint8Array(event.data.buffer);
+      // 检查是否是期望的响应 (第一个字节为0x11)
+      if (data.length > 0 && data[0] === 0x11) {
+        clearTimeout(timer);
+        resolve(data);
+        useUserstore.hidDevice.removeEventListener("inputreport", handler);
+      }
     };
-    useUserstore.hidDevice.addEventListener('inputreport', handler);
+    useUserstore.hidDevice.addEventListener("inputreport", handler);
   });
 };
 
-// 选择WASD按键
-const selectWASD = () => {
-  deselectAll();
-  keyboardLayout.value.forEach(row => {
-    row.forEach(key => {
-      if (key.type === 'key' && key.values && key.values[tier.value]) {
-        const label = key.values[tier.value].toUpperCase(); // 转为大写比较
-        if (['W', 'A', 'S', 'D'].includes(label)) {
-          key.selected = true;
-        }
-      }
-    });
+// 保存设置
+const saveSettings = () => {
+  // keyboard.saveSettings()
+  ElMessage.success('设置已保存')
+}
+
+// 重置设置
+const resetSettings = () => {
+  ElMessageBox.confirm('确定要恢复默认设置吗?', '提示', {
+    confirmButtonText: '确定',
+    cancelButtonText: '取消',
+    type: 'warning'
+  }).then(() => {
+    keyboard.resetSettings()
+    ElMessage.success('已恢复默认设置')
+  })
+}
+
+// 事件处理
+const handleSoundToggle = (val) => {
+  console.log(`按键音 ${val ? '启用' : '禁用'}`)
+}
+
+const handleVolumeChange = (val) => {
+  console.log(`音量调整为: ${val}%`)
+}
+
+const handleSoundTypeChange = (val) => {
+  console.log(`音效类型切换为: ${val}`)
+}
+
+const handleDeviceChange = (val) => {
+  console.log(`选中设备: ${val}`)
+}
+
+const handleAutoConnectChange = (val) => {
+  console.log(`自动连接 ${val ? '启用' : '禁用'}`)
+}
+
+const handleDelayChange = (val) => {
+  console.log(`响应延迟设置为: ${val}ms`)
+}
+
+const handleMacroToggle = (val) => {
+  console.log(`宏功能 ${val ? '启用' : '禁用'}`)
+}
+
+
+
+
+function sleep1Seconds() {
+  return new Promise(resolve => {
+    setTimeout(() => {
+      resolve();
+    }, 100);
   });
-};
-
-// 全选按钮
-const selectAll = () => {
-  keyboardLayout.value.forEach(row => {
-    row.forEach(key => {
-      if (key.type === 'key') {
-        key.selected = true;
-      }
-    });
-  });
-};
-
-// 全不选按钮
-const deselectAll = () => {
-  keyboardLayout.value.forEach(row => {
-    row.forEach(key => {
-      if (key.type === 'key') {
-        key.selected = false;
-      }
-    });
-  });
-};
-
-// 保存更改按钮
-const saveChanges = async () => {
-  if (activeTab.value === 'calibration') {
-    if (isCalibrating.value) {
-      saveCalibration();
-    } else {
-      startCalibration();
-    }
-  } else if (activeTab.value === 'switch') {
-    try {
-      const selectedKeys = [];
-      keyboardLayout.value.forEach(row => {
-        row.forEach(key => {
-          if (key.type === 'key' && key.selected) {
-            selectedKeys.push({
-              row: key.matrix[0],
-              col: key.matrix[1],
-              axisType: selectedAxis.value
-            });
-          }
-        });
-      });
-      if (selectedKeys.length === 0) {
-        ElMessage.warning('请至少选择一个按键');
-        return;
-      }
-      const headerCommand = new Uint8Array(32);
-      headerCommand[0] = 0x37; // 下发帧头第一个字节
-      headerCommand[1] = 0x34; // 下发帧头第二个字节
-      headerCommand[3] = selectedKeys.length; // 数据帧的数量
-      await useUserstore.hidDevice.sendReport(0x0, headerCommand);
-
-      let response = await waitForResponse();
-      let retryCount = 10;
-      while (retryCount > 0 && !(response && response[0] === 0xAA && response[1] === 0x55)) {
-        response = await waitForResponse();
-        retryCount--;
-      }
-      if (retryCount === 0) {
-        throw new Error('未收到帧头的应答');
-      }
-      for (const key of selectedKeys) {
-        const keyCommand = new Uint8Array(32);
-        keyCommand[0] = 0x81; // 数据帧标识
-        keyCommand[1] = (key.row << 5) | key.col;
-        keyCommand[2] = key.axisType; // 轴体类型
-        await useUserstore.hidDevice.sendReport(0x0, keyCommand);
-        response = await waitForResponse();
-        retryCount = 10;
-        while (retryCount > 0 && !(response && response[0] === 0xAA && response[1] === 0x55)) {
-          response = await waitForResponse();
-          retryCount--;
-        }
-        if (retryCount === 0) {
-          throw new Error(`按键(${key.row},${key.col})的应答未收到`);
-        }
-      }
-      const layerCommand = new Uint8Array(32);
-      layerCommand[0] = 0x5A;
-      layerCommand[1] = 0xA5;
-      await useUserstore.hidDevice.sendReport(0x0, layerCommand);
-      response = await waitForResponse();
-      ElMessage.success('轴体配置保存成功');
-      const axisInfo = axisTypes.value.find(axis => axis.id === selectedAxis.value);
-        if (axisInfo) {
-          selectedKeys.forEach(key => {
-            const keyCode = `key-${key.row}-${key.col}`;
-            const adParam = adParams.value[keyCode];
-            if (adParam) {
-              adParam.zhouti_type = axisInfo.id;
-              adParam.zhouti_color = axisInfo.color;
-              keyboardLayout.value = keyboardLayout.value.map(rowArr => {
-                return rowArr.map(k => {
-                  if (k.type === 'key' && k.matrix[0] === key.row && k.matrix[1] === key.col) {
-                    return {
-                      ...k,
-                      color: axisInfo.color
-                    };
-                  }
-                  return k;
-                });
-              });
-            }
-          });
-        }
-      updateUserStoreAxleInfo();
-      deselectAll();
-      updateKeyValues();
-    } catch (error) {
-      ElMessage.error(`保存轴体配置失败: ${error.message}`);
-    }
-  }else if (activeTab.value === 'performance') {
-    try {
-      const selectedKeys = [];
-      keyboardLayout.value.forEach(row => {
-        row.forEach(key => {
-          if (key.type === 'key' && key.selected) {
-            const keyCode = key.code;
-            const adParam = adParams.value[keyCode];
-            if (adParam) {
-              selectedKeys.push({
-                row: key.matrix[0],
-                col: key.matrix[1],
-                adParam: { ...adParam }
-              });
-            }
-          }
-        });
-      });
-
-      if (selectedKeys.length === 0) {
-        ElMessage.warning('请至少选择一个按键');
-        return;
-      }
-      const headerCommand = new Uint8Array(32);
-      headerCommand[0] = 0x37;
-      headerCommand[1] = 0x33;
-      headerCommand[3] = selectedKeys.length; // 数据帧数量
-      await useUserstore.hidDevice.sendReport(0x0, headerCommand);
-      let response = await waitForResponse();
-      let retryCount = 10;
-      while (retryCount > 0 && !(response && response[0] === 0xAA && response[1] === 0x55)) {
-        response = await waitForResponse();
-        retryCount--;
-      }
-      if (retryCount === 0) {
-        throw new Error('未收到帧头的应答');
-      }
-      for (const key of selectedKeys) {
-        const { row, col, adParam } = key;
-        const keyCommand = new Uint8Array(32);
-        keyCommand[0] = 0x81; // 代表后边是坐标
-        keyCommand[1] = (row << 5) | col; // 坐标
-        keyCommand[2] = adParam.rtmode; // 0或1
-        const norm_press_distance = Math.round(adParam.norm_press_distance * 1000);
-        keyCommand[3] = norm_press_distance & 0xFF; // 低字节
-        keyCommand[4] = (norm_press_distance >> 8) & 0xFF; // 高字节
-        const dead_zone_bottom = Math.round(adParam.dead_zone_bottom * 1000);
-        keyCommand[5] = dead_zone_bottom & 0xFF; // 低字节
-        keyCommand[6] = (dead_zone_bottom >> 8) & 0xFF; // 高字节
-        const SEN_PRESS = Math.round(adParam.SEN_PRESS * 1000);
-        keyCommand[7] = SEN_PRESS & 0xFF; // 低字节
-        keyCommand[8] = (SEN_PRESS >> 8) & 0xFF; // 高字节
-        const SEN_RETURN = Math.round(adParam.SEN_RETURN * 1000);
-        keyCommand[9] = SEN_RETURN & 0xFF; // 低字节
-        keyCommand[10] = (SEN_RETURN >> 8) & 0xFF; // 高字节
-        await useUserstore.hidDevice.sendReport(0x0, keyCommand);
-        response = await waitForResponse();
-        retryCount = 10;
-        while (retryCount > 0 && !(response && response[0] === 0xAA && response[1] === 0x55)) {
-          response = await waitForResponse();
-          retryCount--;
-        }
-        if (retryCount === 0) {
-          throw new Error(`按键(${row},${col})的应答未收到`);
-        }
-      }
-      response = await waitForResponse();
-      ElMessage.success('性能参数保存成功');
-    } catch (error) {
-      ElMessage.error(`保存性能参数失败: ${error.message}`);
-    }
-  }
-};
-
-
-const toggleKeyboardKey = (key, event) => {
-  if (key.type === 'key') {
-    if (activeTab.value === 'switch') {
-      key.selected = !key.selected;
-    } else if (activeTab.value === 'performance') {
-      isSettingFromKey.value = true;
-      key.selected = !key.selected;
-      currentKey.value = key;
-      const keyCode = key.code;
-      const adParam = adParams.value[keyCode];
-      if (adParam) {
-        enableRT.value = adParam.rtmode === 1;
-        if (adParam.rtmode === 0) {
-          triggerDistance.value = adParam.norm_press_distance;
-        } else if (adParam.rtmode === 1) {
-          triggerDistance.value = adParam.norm_press_distance;
-          pressSensitivity.value = adParam.SEN_PRESS;
-          returnSensitivity.value = adParam.SEN_RETURN;
-          deadZoneBottom.value = adParam.dead_zone_bottom;
-        }
-      }
-    } else if (activeTab.value === 'dks') {
-      if (selectedDksKey.value && selectedDksKey.value.code === key.code) {
-        selectedDksKey.value = null;
-        key.selected = false;
-      } else {
-        if (selectedDksKey.value) {
-          const prevKey = findKeyByCode(selectedDksKey.value.code);
-          if (prevKey) prevKey.selected = false;
-        }
-        selectedDksKey.value = {...key};
-        key.selected = true;
-      }
-    }else if (activeTab.value === 'spcd') {
-      if (selectingSocdKeyIndex.value !== null) {
-        const otherIndex = selectingSocdKeyIndex.value === 0 ? 1 : 0;
-        if (socdKeys.value[otherIndex] && 
-            socdKeys.value[otherIndex].matrix.join(',') === key.matrix.join(',')) {
-          ElMessage.warning('不能选择相同的键作为SOCD对');
-          return;
-        }
-        socdKeys.value[selectingSocdKeyIndex.value] = {
-          value: key.values[tier.value],
-          matrix: key.matrix,
-          row: key.matrix[0],
-          col: key.matrix[1]
-        };
-        selectingSocdKeyIndex.value = null;
-        keyboardLayout.value.forEach(row => {
-          row.forEach(k => {
-            if (k.type === 'key') {
-              k.selected = false;
-            }
-          });
-        });
-      } else {
-        pressedKeys.value.add(key.code);
-        setTimeout(() => {
-          pressedKeys.value.delete(key.code);
-        }, 200);
-      }
-    }else {
-      pressedKeys.value.add(key.code);
-      setTimeout(() => {
-        pressedKeys.value.delete(key.code);
-      }, 200);
-    }
-  }
-};
-
-const findKeyByCode = (code) => {
-  for (const row of keyboardLayout.value) {
-    for (const key of row) {
-      if (key.type === 'key' && key.code === code) {
-        return key;
-      }
-    }
-  }
-  return null;
-};
-
-const getKeyColor = (key) => {
-  if (key.type !== 'key') return '#444';
-  if (activeTab.value === 'switch') {
-
-    if (key.selected && selectedAxis.value !== null) {
-      const selectedAxisObj = axisTypes.value.find(axis => axis.id === selectedAxis.value);
-      if (selectedAxisObj) return selectedAxisObj.color;
-    }
-    if (key.color) return key.color;
-    const axisInfo = useUserstore.getAxisForKey(key.matrix[0], key.matrix[1]);
-    if (axisInfo && axisInfo.color) {
-      return axisInfo.color;
-    }
-    const keyCode = key.code;
-    const adParam = adParams.value[keyCode];
-    if (adParam && adParam.zhouti_color) {
-      return adParam.zhouti_color;
-    }
-  }
-  return '#444';
-};
-
-const isKeyCalibrating = (key) => {
-  const keyCode = key.code;
-  return calibrationStatus.value[keyCode] === false; // 状态为0表示正在校准
-};
-const startCalibration = async () => {
-  try {
-    isCalibrating.value = true;
-    calibrationStatus.value = {};
-    calibrationValues.value = {};
-    const command = new Uint8Array(32);
-    command[0] = 0x38;
-    command[1] = 0x38;
-    command[2] = 0x31;
-    await useUserstore.hidDevice.sendReport(0x0, command);
-    let reply = await waitForResponse();
-    let tryCount = 10;
-    while (tryCount > 0 && !(reply[0] === 0xAA && reply[1] === 0x55)) {
-      reply = await waitForResponse();
-      tryCount--;
-    }
-    if (tryCount === 0) {
-      throw new Error('未收到设备校准启动确认');
-    }
-    ElMessage.success('校准已启动，请按键进行校准');
-    startCalibrationDataListener();
-  } catch (error) {
-    ElMessage.error(`启动校准失败: ${error.message}`);
-    isCalibrating.value = false;
-  }
-};
-
-// 监听校准数据
-const startCalibrationDataListener = async () => {
-  while (isCalibrating.value) {
-    const report = await waitForResponse(1000);
-    if (!report) continue;
-    if (report[0] === 0x28 && report[1] === 0x02) {
-      const coord = report[3];
-      const row = coord >> 5;
-      const col = coord & 0x1F;
-      const status = report[4];
-      const topAdLow = report[5];
-      const topAdHigh = report[6];
-      const botAdLow = report[7];
-      const botAdHigh = report[8];
-      const topAd = (topAdHigh << 8) | topAdLow;
-      const botAd = (botAdHigh << 8) | botAdLow;
-      const keyCode = `key-${row}-${col}`;
-      calibrationStatus.value = {
-        ...calibrationStatus.value,
-        [keyCode]: status === 1
-      };
-      calibrationData.value = {
-        ...calibrationData.value,
-        [keyCode]: {
-          val1: topAd, // 顶部值
-          val2: botAd  // 底部值
-        }
-      };
-    }
-    else if (report[2] === 0xFA) {
-      ElMessage.success('所有按键校准完成');
-      isCalibrating.value = false;
-      break;
-    }
-  }
-};
-
-// 保存校准
-const saveCalibration = async () => {
-  try {
-    const command = new Uint8Array(32);
-    command[0] = 0x38;
-    command[1] = 0x38;
-    command[2] = 0x32;
-    await useUserstore.hidDevice.sendReport(0x0, command);
-    await waitForResponse();
-    ElMessage.success('校准数据已保存');
-    isCalibrating.value = false;
-
-  } catch (error) {
-    ElMessage.error(`保存校准失败: ${error.message}`);
-  }
-};
-
-// 检查按键是否已校准
-const isCalibrated = (key) => {
-  const keyCode = key.code;
-  return calibrationStatus.value[keyCode] === true; // 状态为1表示校准成功
-};
-
-// 添加DKS相关的方法
-const generateDisplayKeyboardLayout = () => {
-  const keyboardLayout = currentDisplayLayout.value === 'main' 
-    ? keyboardLayouts.mainKeyboard 
-    : keyboardLayouts.functionKeyboard;
-  const layout = [];
-  let baseWidth = currentDisplayLayout.value === 'main' 
-    ? baseKeyWidth_under 
-    : baseKeyWidth_under * 1.2;
-  let baseHeight = currentDisplayLayout.value === 'main' 
-    ? baseKeyHeight_under 
-    : baseKeyHeight_under * 1.2;
-  keyboardLayout.keymap.forEach((row, rowIndex) => {
-    const newRow = [];
-    let currentMarginLeft = 0;
-    let pendingWidth = baseWidth;
-    let pendingHeight = baseHeight;
-    row.forEach(item => {
-      if (typeof item === 'string') {
-        const [matrix, keycode] = item.split(':');
-        const [row, col] = matrix.split(',').map(Number);
-        const isTall = pendingHeight > baseHeight;
-        let rawValue;
-        if (keycode.startsWith('0x')) {
-            rawValue = parseInt(keycode, 16);
-        } else {
-            if (/[a-fA-F]/.test(keycode)) {
-                rawValue = parseInt(keycode, 16);
-            } else {
-                rawValue = parseInt(keycode, 10);
-            }
-        }
-        if (isNaN(rawValue)) {
-            rawValue = 0;
-        }
-        newRow.push({
-          type: 'key',
-          code: `display-key-${row}-${col}`,
-          matrix: [row, col],
-          width: pendingWidth,
-          isTall: isTall,
-          marginLeft: currentMarginLeft,
-          value: getKeycodeDisplayValue(rawValue),
-          rawValue: rawValue
-        });
-        currentMarginLeft = 0;
-        pendingWidth = baseWidth;
-        pendingHeight = baseHeight;
-      } else if (item.k) {
-        currentMarginLeft = item.k * baseWidth;
-      } else if (item.w) {
-        pendingWidth = item.w * baseWidth;
-      } else if (item.h) {
-        pendingHeight = item.h * baseHeight;
-      }
-    });
-    
-    layout.push(newRow);
-  });
-  displayKeyboardLayout.value = layout;
-};
-
-const getKeycodeDisplayValue = (keycode) => {
-  try {
-    const name = getKeycodeName(keycode);
-    return getKeycodeLabel(name) || '?';
-  } catch {
-    return '?';
-  }
-};
-
-watch(currentDisplayLayout, () => {
-  const prevSelectedValues = selectedKeys.value.map(k => k.value);
-  generateDisplayKeyboardLayout();
-  nextTick(() => {
-    restoreSelection(prevSelectedValues);
-  });
-});
-
-const restoreSelection = (prevSelectedValues) => {
-  selectedKeys.value = [];
-  for (const row of displayKeyboardLayout.value) {
-    for (const key of row) {
-      if (key.type === 'key' && prevSelectedValues.includes(key.value)) {
-        selectedKeys.value.push(key);
-      }
-    }
-  }
-};
-
-// 拖拽开始时，将键数据存入数据传输对象
-const handleDragStart = (e, key) => {
-  if (key.type !== 'key') return;
-  if (activeTab.value === 'dks') {
-    const keyData = JSON.stringify({
-      value: key.value,
-      matrix: key.matrix,
-      source: 'display-keyboard'
-    });
-    e.dataTransfer.setData('application/json', keyData);
-    e.target.style.opacity = '0.5';
-  } else if (activeTab.value === 'socd') {
-    const keyData = JSON.stringify({
-      value: key.values[tier.value],
-      matrix: key.matrix,
-      source: 'main-keyboard'
-    });
-    e.dataTransfer.setData('application/json', keyData);
-    e.target.style.opacity = '0.5';
-  }
-};
-
-const removeSelectedKey = (index) => {
-    selectedKey.value[index] = { value: null, matrix: null };
-};
-
-const getCircleColor = (segmentIndex) => {
-  const colors = ['#ff6b6b', '#4ecdc4', '#ffe66d', '#6b5b95'];
-  return colors[segmentIndex] || '#666';
-};
-
-// 清除所有
-const clearAll = () => {
-  matrixData.value = Array(4).fill().map(() => Array(4).fill(false));
-  drawnLines.value = [];
-  selectedKey.value = Array(4).fill().map(() => ({ value: null, matrix: null }));
-  concaveLines.value = [];
-};
-
-const getAutoDksIndex = () => {
-  const status1 = countconve.value[1];
-  const status2 = countconve.value[2];
-  if (status1 == undefined) return 16;
-  if ( status2 == undefined) return 17;
-  return 17;
-};
-
-// 保存矩阵设置
-const saveMatrix = async () => {  
-  if (!selectedDksKey.value) {
-    ElMessage.warning('请先选择一个按键');
-    return;
-  }
-  try {
-    const frame = new Uint8Array(32);
-    const row = selectedDksKey.value.matrix[0];
-    const col = selectedDksKey.value.matrix[1];
-    const keycodes = selectedKey.value.map(item => {
-      if (item && item.matrix) {
-        for (const displayRow of displayKeyboardLayout.value) {
-          for (const key of displayRow) {
-            if (key.type === 'key' && 
-                key.matrix[0] === item.matrix[0] && 
-                key.matrix[1] === item.matrix[1]) {
-              return key.rawValue; // 直接使用原始值
-            }
-          }
-        }
-      }
-      return 0;
-    });
-    let count = getAutoDksIndex();
-    frame[0] = 0x37;     // funcCode
-    frame[1] = 0x37;     // subCode
-    frame[2] = 0x31;     // 0x31 (DKS生效)
-    frame[3] = count;     // dataLength
-    frame[4] = 0x7F;     // keyFlag
-    frame[5] = (row << 5) | col;  // 行列坐标
-    frame[6] = tier.value;        // 层
-    for (let i = 0; i < 4; i++) {
-      frame[7 + i] = keycodes[i] & 0xFF;
-    }
-    for (let i = 0; i < 12; i++) {
-      frame[11 + i] = dksParams.value.stateBytes[i];
-    }
-    for(let i = 0; i < 4; i++){
-      if((frame[7 + i] != 0) && (frame[12 + i*3] == 0)){
-        frame[11 + i*3] = 0x3<<i*2
-      }
-    }
-    await useUserstore.hidDevice.sendReport(0x0, frame);
-    const response = await waitForResponse();
-    const keyCode = `key-${row}-${col}`;
-    dksStatus.value[keyCode] = count-15;
-    countconve.value[count-15] = dksParams.value.stateBytes;
-    countkey.value[count-15] = keycodes;
-    if (response && response[0] === 0xAA && response[1] === 0x55) {
-      ElMessage.success('DKS配置保存成功');
-    } else {
-      throw new Error('设备响应异常');
-    }
-  } catch (error) {
-    ElMessage.error(`保存DKS配置失败: ${error.message}`);
-  }
-};
-
-const clearMatrix = async () => {
-  if (!selectedDksKey.value) {
-    ElMessage.warning('请先选择一个按键');
-    return;
-  }
-  try {
-    const frame = new Uint8Array(32);
-    const row = selectedDksKey.value.matrix[0];
-    const col = selectedDksKey.value.matrix[1];
-    const keyCode = `key-${row}-${col}`;
-    console.log(dksStatus.value[keyCode]);
-    
-    if (dksStatus.value[keyCode] == undefined) {
-      ElMessage.warning('该按键并未设DKS');
-      return;
-    }
-    frame[0] = 0x37;     // funcCode
-    frame[1] = 0x37;     // subCode
-    frame[2] = 0x32;     // 0x32 (DKS不生效)
-    frame[3] = dksStatus.value[keyCode] + 15;     // dataLength
-    frame[4] = 0xFF;     // keyFlag
-    frame[5] = (row << 5) | col;  // 行列坐标
-    frame[6] = tier.value;        // 层
-    await useUserstore.hidDevice.sendReport(0x0, frame);
-    const response = await waitForResponse();
-    countconve.value[dksStatus.value[keyCode]] = undefined;
-    countkey.value[dksStatus.value[keyCode]] = undefined;
-    dksStatus.value[keyCode] = undefined;
-    if (response && response[0] === 0xAA && response[1] === 0x55) {
-      ElMessage.success('DKS已清除');
-    } else {
-      throw new Error('设备响应异常');
-    }
-  } catch (error) {
-    ElMessage.error(`清除DKS失败: ${error.message}`);
-  }
-};
-
-const fetchDKSData = async () => {
-  let index = 10;
-  const command = new Uint8Array(32);
-  command[0] = 0x38; // funcCode
-  command[1] = 0x38; // subCode
-  command[2] = 0x33; // DKS数据请求
-  await useUserstore.hidDevice.sendReport(0x0, command);
-  while(index > 0){
-    index--;
-    const response = await waitForResponse();
-    if(response[2] === 0xfa){
-      break;
-    }
-    if (response && response[0] === 0x28 && response[1] === 0x03 && response[4] === 0x7f) {
-      const count = response[3];
-      const rowCol = response[5]; // 按键坐标
-      const layer = response[6]; // 层号
-      const keycodes = response.slice(7, 11); // 四个键码
-      const stateBytes = response.slice(11, 23); // 12个状态字节
-      dksParams.value.stateBytes = stateBytes;
-      const row = rowCol >> 5;
-      const col = rowCol & 0x1F;
-      const keyCode = `key-${row}-${col}`;
-      dksStatus.value[keyCode] = count - 15;
-      countconve.value[count - 15] = stateBytes;
-      countkey.value[count - 15] = keycodes;
-      selectedKey.value = Array(4).fill().map(() => ({ value: null, matrix: null }));
-      for (let i = 0; i < 4; i++) {
-        const keycodeValue = keycodes[i];
-        if (keycodeValue !== 0) {
-          let foundKey = null;
-          for (const row of displayKeyboardLayout.value) {
-            for (const key of row) {
-              if (key.type === 'key' && key.rawValue === keycodeValue) {
-                foundKey = key;
-                break;
-              }
-            }
-            if (foundKey) break;
-          }
-          if (foundKey) {
-            selectedKey.value[i] = {
-              value: foundKey.value,
-              matrix: foundKey.matrix
-            };
-          } else {
-            selectedKey.value[i] = {
-              value: `0x${keycodeValue.toString(16)}`,
-              matrix: [row, col]
-            };
-          }
-        }
-      }   
-          updateMatrixFromStateBytes(stateBytes);
-          updateConcaveLinesFromMatrix();
-    }
-  }
-};
-
-// 修改handleDragEnd函数
-const handleDragEnd = (e) => {
-  e.target.style.opacity = '1';
-  e.target.style.transform = 'scale(1)';
-};
-
-// 将键盘键赋值给左侧选中的单元格
-const assignKeyToLeft = (key) => {
-  if (activeLeftIndex.value !== null && key.type === 'key') {
-    selectedKey.value[activeLeftIndex.value] = {
-      value: key.value,
-      matrix: key.matrix
-    };
-    activeLeftIndex.value = null; // 重置选择状态
-    displayKeyboardLayout.value.forEach(row => {
-      row.forEach(k => {
-        if (k.type === 'key') {
-          k.selectedForLeft = false;
-        }
-      });
-    });
-  }
-};
-
-// 高亮键盘键（鼠标悬停效果）
-const highlightKey = (key) => {
-  if (activeLeftIndex.value !== null && key.type === 'key') {
-    highlightedKey.value = key;
-    key.selectedForLeft = true;
-  }
-};
-
-// 取消高亮
-const unhighlightKey = (key) => {
-  if (key.type === 'key') {
-    key.selectedForLeft = false;
-  }
-};
-
-const handleSegmentHover = (segmentIndex) => {
-  if (isVerticalDrawing.value && startSegment.value !== null && segmentIndex > startSegment.value) {
-    drawVerticalConnection(startSegment.value, segmentIndex);
-  }
-};
-const drawVerticalConnection = (startSeg, endSeg) => {
-  const segmentHeight = 100;
-  const x = 56; // 调整x坐标（居中在粗直线上）
-  const startY = startSeg * segmentHeight + segmentHeight / 2;
-  const endY = endSeg * segmentHeight + segmentHeight / 2 - 40;
-  verticalLines.value = verticalLines.value.filter(line => 
-    line.startSegment !== startSeg
-  );
-  verticalLines.value.push({
-    x1: x,
-    y1: startY,
-    x2: x,
-    y2: endY,
-    startSegment: startSeg,
-    endSegment: endSeg
-  });
-  updateMatrixFromVerticalLines();
-};
-
-
-const updateMatrixFromVerticalLines = () => {
-  matrixData.value = Array(4).fill().map(() => Array(4).fill(false));
-  verticalLines.value.forEach(line => {
-    const startRow = line.startSegment;
-    const endRow = line.endSegment;
-    for (let row = startRow; row <= endRow; row++) {
-      for (let col = startRow; col <= endRow; col++) {
-        if (row === col) {
-          matrixData.value[row][col] = true;
-        } else if (row < col) {
-          matrixData.value[row][col] = true;
-        }
-      }
-    }
-  });
-};
-
-
-
-// 添加从矩阵数据更新凹形线的函数
-const updateConcaveLinesFromMatrix = () => {
-  concaveLines.value = [];
-  const points = [
-    { x: 100, y: 90 },    // 左上点 (0)
-    { x: 100, y: 230 },   // 左下点 (1)
-    { x: 200, y: 230 },   // 右下点 (2)
-    { x: 200, y: 90 }     // 右上点 (3)
-  ];
-  for (let startPoint = 0; startPoint < 4; startPoint++) {
-    for (let endPoint = startPoint + 1; endPoint < 4; endPoint++) {
-      if (matrixData.value[startPoint][endPoint]) {
-        if (startPoint === 0 && endPoint === 1) {
-          concaveLines.value.push({
-            x1: points[0].x,
-            y1: points[0].y,
-            x2: points[1].x,
-            y2: points[1].y-45,
-            startPoint: startPoint,
-            endPoint: endPoint,
-            colorIndex: startPoint
-          });
-        } 
-        else if (startPoint === 1 && endPoint === 2) {
-          concaveLines.value.push({
-            x1: points[1].x,
-            y1: points[1].y,
-            x2: points[2].x-45,
-            y2: points[2].y,
-            startPoint: startPoint,
-            endPoint: endPoint,
-            colorIndex: startPoint
-          });
-        } 
-        else if (startPoint === 2 && endPoint === 3) {
-          concaveLines.value.push({
-            x1: points[2].x,
-            y1: points[2].y,
-            x2: points[3].x,
-            y2: points[3].y+35,
-            startPoint: startPoint,
-            endPoint: endPoint,
-            colorIndex: startPoint
-          });
-        }
-        else if (startPoint === 0 && endPoint === 2) {
-          concaveLines.value.push({
-            x1: points[0].x,
-            y1: points[0].y,
-            x2: points[1].x,
-            y2: points[1].y,
-            startPoint: startPoint,
-            endPoint: 1,
-            colorIndex: startPoint
-          });
-          concaveLines.value.push({
-            x1: points[1].x,
-            y1: points[1].y,
-            x2: points[2].x-45,
-            y2: points[2].y,
-            startPoint: 1,
-            endPoint: endPoint,
-            colorIndex: startPoint
-          });
-        }
-        else if (startPoint === 0 && endPoint === 3) {
-          concaveLines.value.push({
-            x1: points[0].x,
-            y1: points[0].y,
-            x2: points[1].x,
-            y2: points[1].y,
-            startPoint: startPoint,
-            endPoint: 1,
-            colorIndex: startPoint
-          });
-          concaveLines.value.push({
-            x1: points[1].x,
-            y1: points[1].y,
-            x2: points[2].x,
-            y2: points[2].y,
-            startPoint: 1,
-            endPoint: 2,
-            colorIndex: startPoint
-          });
-          concaveLines.value.push({
-            x1: points[2].x,
-            y1: points[2].y,
-            x2: points[3].x,
-            y2: points[3].y+35,
-            startPoint: 2,
-            endPoint: endPoint,
-            colorIndex: startPoint
-          });
-        }
-        else if (startPoint === 1 && endPoint === 3) {
-          concaveLines.value.push({
-            x1: points[1].x,
-            y1: points[1].y,
-            x2: points[2].x,
-            y2: points[2].y,
-            startPoint: 1,
-            endPoint: 2,
-            colorIndex: startPoint
-          });
-          concaveLines.value.push({
-            x1: points[2].x,
-            y1: points[2].y,
-            x2: points[3].x,
-            y2: points[3].y+35,
-            startPoint: 2,
-            endPoint: endPoint,
-            colorIndex: startPoint
-          });
-        }
-      }
-    }
-  }
-};
-
-// 添加凹形区域拖拽放置处理函数
-const onConcaveDrop = (e, index) => {
-  e.preventDefault();
-  if (activeTab.value !== 'dks') return;
-  
-  try {
-    const keyData = JSON.parse(e.dataTransfer.getData('application/json'));
-    if (keyData.source === 'display-keyboard') {
-      selectedKey.value[index] = {
-        value: keyData.value,
-        matrix: keyData.matrix
-      };
-    }
-  } catch (error) {
-    console.error('拖拽数据处理错误:', error);
-  }
-};
-
-const updateMatrixFromStateBytes = (stateBytes) => {
-  matrixData.value = Array(4).fill().map(() => Array(4).fill(false));
-  for (let virtualKey = 0; virtualKey < 4; virtualKey++) {
-    const bitShift = virtualKey * 2;
-    for (let row = 0; row < 4; row++) {
-      const stateByteIndex = row * 3;
-      if ((stateBytes[stateByteIndex] & (0x3 << bitShift)) !== 0) {
-        matrixData.value[row][row] = true;
-      }
-      if ((stateBytes[stateByteIndex + 1] & (0x3 << bitShift)) !== 0) {
-        for (let endRow = row + 1; endRow < 4; endRow++) {
-          if ((stateBytes[endRow * 3 + 2] & (0x3 << bitShift)) !== 0) {
-            for (let r = row; r <= endRow; r++) {
-              matrixData.value[r][r] = true;
-            }
-            for (let r = row; r < endRow; r++) {
-              matrixData.value[r][r+1] = true;
-            }
-            break;
-          }
-        }
-      }
-    }
-  }
-};
-
-
-// 添加事件监听器，在鼠标松开时停止绘制
-onMounted(() => {
-  window.addEventListener('mouseup', stopDrawing);
-  // 添加鼠标移动事件监听
-  window.addEventListener('mousemove', handleMouseMove);
-});
-onUnmounted(() => {
-  window.removeEventListener('mouseup', stopDrawing);
-  window.removeEventListener('mousemove', handleMouseMove);
-});
-const handleMouseMove = (e) => {
-  if (isVerticalDrawing.value && startSegment.value !== null) {
-    // 获取鼠标位置并计算悬停的段索引
-    const container = document.querySelector('.vertical-matrix-container');
-    if (container) {
-      const rect = container.getBoundingClientRect();
-      const y = e.clientY - rect.top;
-      const segmentIndex = Math.floor(y / 100); // 每个段高度为100px
-      
-      if (segmentIndex >= 0 && segmentIndex < 4 && segmentIndex > startSegment.value) {
-        handleSegmentHover(segmentIndex);
-      }
-    }
-  }
-};
-
-// 选择SOCD键
-const selectSocdKey = (index) => {
-  selectingSocdKeyIndex.value = index;
-  ElMessage.info('请从上方键盘选择一个按键');
-};
-
-// 移除已选键
-const removeKey = (index) => {
-  socdKeys.value[index] = null;
-};
-
-// 应用SOCD设置 - 根据图片修正协议
-const applySocd = async () => {
-  if (!socdKeys.value[0] || !socdKeys.value[1]) {
-    ElMessage.warning('请选择两个按键');
-    return;
-  }
-    const command = new Uint8Array(32);
-    command[0] = 0x37; // 功能码
-    command[1] = 0x38; // SOCD子码
-    command[2] = 0x31; // SOCD生效
-    command[3] = 0x20; // 固定值
-    command[4] = 0x7F;
-    const row1 = socdKeys.value[0].row;
-    const col1 = socdKeys.value[0].col;
-    command[5] = (row1 << 5) | col1;
-    const row2 = socdKeys.value[1].row;
-    const col2 = socdKeys.value[1].col;
-    command[6] = (row2 << 5) | col2;
-    command[7] = tier.value;
-    command[8] = selectedSocdMode.value;
-    for (let i = 9; i < 16; i++) {
-      command[i] = 0x00;
-    }
-    await useUserstore.hidDevice.sendReport(0x0, command);
-    const response = await waitForResponse();
-    if (response && response[0] === 0xAA && response[1] === 0x55) {
-      const keyCode1 = `key-${row1}-${col1}`;
-      const keyCode2 = `key-${row2}-${col2}`;
-      socdStatus.value[keyCode2] = true;
-      socdStatus.value[keyCode1] = true;      
-      ElMessage.success('SOCD设置成功');
-    }
-};
-
-const onSocdDragEnter = (e, index) => {
-  e.preventDefault();
-  e.target.classList.add('drag-over');
-};
-
-// 处理SOCD区域的拖拽离开
-const onSocdDragLeave = (e, index) => {
-  e.preventDefault();
-  e.target.classList.remove('drag-over');
-};
-
-const initSocd = async () => {
-    const command = new Uint8Array(32);
-    command[0] = 0x38; // 功能码
-    command[1] = 0x38; // 子码
-    command[2] = 0x34; // SOCD查询
-    await useUserstore.hidDevice.sendReport(0x0, command);
-    await waitForResponse();
-    let response = await waitForResponse();
-    if (response && response[0] === 0x28 && response[1] === 0x04) {
-      const keyFlag = response[4]; // 0x7F表示有SOCD数据，0xFF表示无数据
-      const rowCol1 = response[5];
-      const rowCol2 = response[6];
-      const layer = response[7];  // 层号
-      const socdType = response[8]; // SOCD类型 (字节8)
-      const row1 = rowCol1 >> 5;
-      const col1 = rowCol1 & 0x1F;
-      const row2 = rowCol2 >> 5;
-      const col2 = rowCol2 & 0x1F;
-      const keyCode1 = `key-${row1}-${col1}`;
-      const keyCode2 = `key-${row2}-${col2}`;
-      socdStatus.value[keyCode1] = keyFlag === 0x7F;
-      socdStatus.value[keyCode2] = keyFlag === 0x7F;
-      if (keyFlag === 0x7F) {
-        selectedSocdMode.value = socdType;
-        let key1Value = '';
-        let key2Value = '';
-        for (const row of keyboardLayout.value) {
-          for (const key of row) {
-            if (key.type === 'key') {
-              if (key.matrix[0] === row1 && key.matrix[1] === col1) {
-                key1Value = key.values[tier.value] || '';
-              }
-              if (key.matrix[0] === row2 && key.matrix[1] === col2) {
-                key2Value = key.values[tier.value] || '';
-              }
-            }
-          }
-        }
-        socdKeys.value = [
-          { 
-            value: key1Value,
-            matrix: [row1, col1],
-            row: row1,
-            col: col1
-          },
-          { 
-            value: key2Value,
-            matrix: [row2, col2],
-            row: row2,
-            col: col2
-          }
-        ];
-      } else {
-        socdKeys.value = [null, null];
-        selectedSocdMode.value = 0x1;
-      }
-    }
-};
-
-const onSocdDrop = (e, index) => {
-  e.preventDefault();
-  if (activeTab.value !== 'socd') return;
-    const keyData = JSON.parse(e.dataTransfer.getData('application/json'));
-    if (keyData.source === 'main-keyboard') {
-      const otherIndex = index === 0 ? 1 : 0;
-      if (socdKeys.value[otherIndex] && 
-          socdKeys.value[otherIndex].matrix.join(',') === keyData.matrix.join(',')) {
-        ElMessage.warning('不能选择相同的键作为SOCD对');
-        return;
-      }
-      
-      socdKeys.value[index] = {
-        value: keyData.value,
-        matrix: keyData.matrix,
-        row: keyData.matrix[0],
-        col: keyData.matrix[1]
-      };
-      e.target.classList.remove('drag-over');
-    }
-};
-
-// 清除SOCD设置 - 根据图片修正协议
-const clearSocd = async () => {
-  if (!socdKeys.value[0] || !socdKeys.value[1]) {
-    ElMessage.warning('请先选择两个按键');
-    return;
-  }
-  try {
-    const command = new Uint8Array(32);
-    command[0] = 0x37; // 功能码
-    command[1] = 0x38; // SOCD子码
-    command[2] = 0x32; // SOCD清除
-    command[3] = 0x20; // 固定值
-    command[4] = 0xFF;
-    const row1 = socdKeys.value[0].row;
-    const col1 = socdKeys.value[0].col;
-    command[5] = (row1 << 5) | col1;
-    const row2 = socdKeys.value[1].row;
-    const col2 = socdKeys.value[1].col;
-    command[6] = (row2 << 5) | col2;
-    command[7] = tier.value;
-    command[8] = 0x00;
-    for (let i = 9; i < 16; i++) {
-      command[i] = 0x00;
-    }
-    await useUserstore.hidDevice.sendReport(0x0, command);
-    const response = await waitForResponse();
-    if (response && response[0] === 0xAA && response[1] === 0x55) {
-      const keyCode1 = `key-${row1}-${col1}`;
-      const keyCode2 = `key-${row2}-${col2}`;
-      socdStatus.value = {
-        ...socdStatus.value,
-        [keyCode1]: false,
-        [keyCode2]: false
-      };
-      keyboardLayout.value.forEach(row => {
-        row.forEach(key => {
-          if (key.type === 'key') {
-            const keyCode = key.code;
-            if (keyCode === keyCode1 || keyCode === keyCode2) {
-              key.hasSocd = false;
-            }
-          }
-        });
-      });
-      socdKeys.value = [null, null];
-      ElMessage.success('SOCD已清除');
-    } else {
-      throw new Error('设备响应异常');
-    }
-  } catch (error) {
-    ElMessage.error(`清除SOCD失败: ${error.message}`);
-  }
-};
-
-watch(activeTab, (newTab) => {
-  if (newTab === 'spcd') {
-    selectingSocdKeyIndex.value = null;
-  }
-});
-
-// 检查点是否激活
-const isPointActive = (index) => {
-  return matrixData.value[index][index] === true;
-};
-const startConcaveDrawing = (event, pointIndex) => {
-  event.preventDefault();
-  event.stopPropagation();
-  if (!isConcaveDrawing.value) {
-    isConcaveDrawing.value = true;
-    startConcavePoint.value = pointIndex;
-    concaveLines.value = concaveLines.value.filter(line => 
-      line.startPoint !== pointIndex
-    );
-  }
-};
-
-// 处理凹形区域的鼠标移动
-const handleConcaveMouseMove = (e) => {
-  if (isConcaveDrawing.value && startConcavePoint.value !== null) {
-    const container = document.querySelector('.concave-matrix-container');
-    if (container) {
-      const rect = container.getBoundingClientRect();
-      const x = e.clientX - rect.left;
-      const y = e.clientY - rect.top;
-      let hoverPoint = null;
-      if (x < rect.width / 2 && y < rect.height / 2 && startConcavePoint.value !== 0) {
-        hoverPoint = 0;
-      }
-      else if (x < rect.width / 2 && y > rect.height / 2 && startConcavePoint.value !== 1) {
-        hoverPoint = 1;
-      }
-      else if (x > rect.width / 2 && y > rect.height / 2 && startConcavePoint.value !== 2) {
-        hoverPoint = 2;
-      }
-      else if (x > rect.width / 2 && y < rect.height / 2 && startConcavePoint.value !== 3) {
-        hoverPoint = 3;
-      }
-      if (hoverPoint !== null && hoverPoint > startConcavePoint.value) {
-        drawConcaveConnection(startConcavePoint.value, hoverPoint);
-      }
-    }
-  }
-};
-
-// 绘制凹形连接
-const drawConcaveConnection = (startPoint, endPoint) => {
-  const points = [
-    { x: 100, y: 90 },    // 左上点 (0)
-    { x: 100, y: 230 },   // 左下点 (1)
-    { x: 200, y: 230 },  // 右下点 (2)
-    { x: 200, y: 90 }    // 右上点 (3)
-  ];
-  concaveLines.value = concaveLines.value.filter(line => 
-    line.startPoint !== startPoint
-  );
-  if (startPoint === 0 && endPoint === 1) {
-    dksParams.value.stateBytes[0] = 0;
-    dksParams.value.stateBytes[1] = 0x03;
-    dksParams.value.stateBytes[5] = 0x03;
-    concaveLines.value.push({
-      x1: points[0].x,
-      y1: points[0].y,
-      x2: points[1].x,
-      y2: points[1].y-45,
-      startPoint: startPoint,
-      endPoint: endPoint,
-      colorIndex: startPoint
-    });
-  } 
-  else if (startPoint === 1 && endPoint === 2) {
-    dksParams.value.stateBytes[3] = 0;
-    dksParams.value.stateBytes[4] = 0x0c;
-    dksParams.value.stateBytes[8] = 0x03;
-    concaveLines.value.push({
-      x1: points[1].x,
-      y1: points[1].y,
-      x2: points[2].x-45,
-      y2: points[2].y,
-      startPoint: startPoint,
-      endPoint: endPoint,
-      colorIndex: startPoint
-    });
-  } 
-  else if (startPoint === 2 && endPoint === 3) {
-    dksParams.value.stateBytes[6] = 0;
-    dksParams.value.stateBytes[7] = 0x30;
-    dksParams.value.stateBytes[11] = 0x30;
-    concaveLines.value.push({
-      x1: points[2].x,
-      y1: points[2].y,
-      x2: points[3].x,
-      y2: points[3].y+35,
-      startPoint: startPoint,
-      endPoint: endPoint,
-      colorIndex: startPoint
-    });
-  }
-  else if (startPoint === 0 && endPoint === 2) {
-    dksParams.value.stateBytes[0] = 0;
-    dksParams.value.stateBytes[1] = 0x03;
-    dksParams.value.stateBytes[8] = 0x03;
-    concaveLines.value.push({
-      x1: points[0].x,
-      y1: points[0].y,
-      x2: points[1].x,
-      y2: points[1].y,
-      startPoint: startPoint,
-      endPoint: 1,
-      colorIndex: startPoint
-    });
-    concaveLines.value.push({
-      x1: points[1].x,
-      y1: points[1].y,
-      x2: points[2].x-45,
-      y2: points[2].y,
-      startPoint: 1,
-      endPoint: endPoint,
-      colorIndex: startPoint
-    });
-  }
-  else if (startPoint === 0 && endPoint === 3) {
-    dksParams.value.stateBytes[0] = 0;
-    dksParams.value.stateBytes[1] = 0x03;
-    dksParams.value.stateBytes[11] = 0x03;
-    concaveLines.value.push({
-      x1: points[0].x,
-      y1: points[0].y,
-      x2: points[1].x,
-      y2: points[1].y,
-      startPoint: startPoint,
-      endPoint: 1,
-      colorIndex: startPoint
-    });
-    concaveLines.value.push({
-      x1: points[1].x,
-      y1: points[1].y,
-      x2: points[2].x,
-      y2: points[2].y,
-      startPoint: 1,
-      endPoint: 2,
-      colorIndex: startPoint
-    });
-    concaveLines.value.push({
-      x1: points[2].x,
-      y1: points[2].y,
-      x2: points[3].x,
-      y2: points[3].y+35,
-      startPoint: 2,
-      endPoint: endPoint,
-      colorIndex: startPoint
-    });
-  }
-  else if (startPoint === 1 && endPoint === 3) {
-    dksParams.value.stateBytes[3] = 0;
-    dksParams.value.stateBytes[4] = 0x0c;
-    dksParams.value.stateBytes[11] = 0x03;
-    concaveLines.value.push({
-      x1: points[1].x,
-      y1: points[1].y,
-      x2: points[2].x,
-      y2: points[2].y,
-      startPoint: 1,
-      endPoint: 2,
-      colorIndex: startPoint
-    });
-    concaveLines.value.push({
-      x1: points[2].x,
-      y1: points[2].y,
-      x2: points[3].x,
-      y2: points[3].y+35,
-      startPoint: 2,
-      endPoint: endPoint,
-      colorIndex: startPoint
-    });
-  }
-  updateMatrixFromConcaveLines();
-};
-
-// 根据凹形线段更新矩阵
-const updateMatrixFromConcaveLines = () => {
-  matrixData.value = Array(4).fill().map(() => Array(4).fill(false));
-  concaveLines.value.forEach(line => {
-    const startRow = line.startPoint;
-    const endRow = line.endPoint;
-    matrixData.value[startRow][startRow] = true;
-    matrixData.value[endRow][endRow] = true;
-    for (let row = startRow; row <= endRow; row++) {
-      for (let col = startRow; col <= endRow; col++) {
-        if (row !== col) {
-          matrixData.value[row][col] = true;
-        }
-      }
-    }
-  });
-};
-
-// 停止绘图
-const stopDrawing = () => {
-  isDrawing.value = false;
-  isVerticalDrawing.value = false;
-  isConcaveDrawing.value = false;
-  startCell.value = null;
-  startSegment.value = null;
-  startConcavePoint.value = null;
-};
-
-// 在mounted中添加事件监听
-onMounted(() => {
-  window.addEventListener('mouseup', stopDrawing);
-  window.addEventListener('mousemove', handleMouseMove);
-  window.addEventListener('mousemove', handleConcaveMouseMove);
-});
-
-onUnmounted(() => {
-  window.removeEventListener('mouseup', stopDrawing);
-  window.removeEventListener('mousemove', handleMouseMove);
-  window.removeEventListener('mousemove', handleConcaveMouseMove);
-});
+}
 </script>
 
 <style scoped>
-.keyboard-tester {
-  font-family: Arial, sans-serif;
+.settings-container {
+  max-width: 1000px;
   margin: 0 auto;
-  outline: none;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  background-color: #f5f5f5;
-}
-
-.under{
-  width: 100%;
-  display: flex;
-}
-
-.nav {
-  margin-top: 15px;
-  margin-left: 10px;
-  align-items: center;
-  margin-bottom: -40px;
-  flex-wrap: wrap;
-  white-space: nowrap;
-}
-
-.keyboard-container {
-  margin-top: 10px;
-  display: flex;
-  flex-direction: column;
-  width: 100%;
-  gap: 8px;
-  align-items: center;
-}
-
-.keyboard-row {
-  display: flex;
-  justify-content: center;
-  width: v-bind('maxRowWidth + "px"');
-}
-
-.keyboard-row:last-child {
-  justify-content: space-between;
-  padding: 0 10px;
-}
-
-.key {
-  position: relative;
-  margin-right: 4px;
-  background-color: #f8f8f8;
-  border: 1px solid #ddd;
-  border-radius: 4px;
-  display: flex;
-  color: white;
-  align-items: center;
-  justify-content: center;
-  transition: all 0.2s;
-  cursor: pointer;
-}
-
-.key.active {
-  background-color: #73c1f1;
-  transform: translateY(2px);
-  box-shadow: 0 1px 0 #222;
-  border-color: #91d5ff;
-}
-
-.nav_Select{
-  width: 80px;
-  margin-left: 10px; 
-  margin-top: -4px;
-}
-
-.key-label {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  width: 100%;
-  height: 100%;
-  background: rgba(0, 0, 0, 0.3);
-  border-radius: 4px;
-  padding: 2px 4px;
-  font-size: 10px;
-}
-
-/* 放大上面键盘的字体 */
-.keyboard-container .key-value {
-  font-size: 14px; /* 从10px增加到14px */
-  margin-top: 2px;
-  font-weight: bold;
-}
-
-.status{
-  height: 38vh;
-  text-align: left;
-  justify-content: center;
-  gap: 2px;
-  margin-top: 10px;
-  background-color: #333;
-  color: white;
-  width: 100%;
-  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
-}
-
-
-
-
-
-
-.tab-buttons button {
-  padding: 10px 20px;
-  background-color: transparent;
-  color: #ccc;
-  border: none;
-  cursor: pointer;
-  font-weight: bold;
-  transition: all 0.3s;
-  border-bottom: 2px solid #ccc;
-}
-
-.tab-buttons button.active {
-  color: white;
-  background-color: #555;
-  border-bottom: 2px solid #30a9f5;
-}
-
-.tab-content {
-  padding: 15px;
-}
-
-
-.switch-content {
-  display: flex;
-  height: 100%;
-}
-
-.button-group {
-  display: flex;
-  flex-direction: column;
-  width: 30%;
-  padding-right: 15px;
-  gap: 15px;
-}
-
-.axis-button {
-  padding: 12px;
-  background-color: #444;
-  color: white;
-  border: none;
-  border-radius: 6px;
-  cursor: pointer;
-  transition: background-color 0.3s;
-  text-align: center;
-}
-
-.axis-button:hover {
-  background-color: #555;
-}
-
-.save-button {
-  background-color: #1e81b0;
-}
-
-.save-button:hover {
-  background-color: #16658a;
-}
-
-.axis-selection {
-  /* width: 70%; */
-  padding-left: 15px;
-  border-left: 1px solid #555;
-}
-
-.axiser-selection {
-  display: flex; 
-  width: 70%;
-  padding: 15px;
-  border-left: 1px solid #555;
-}
-
-.selection1{
-  border-right: 1px solid #555;
-  padding-left: 40px;
-  margin-top: -20px;
-  padding-right: 40px;
-  display: grid;
-  h3{
-    font-size: 18px;
-  }
-  .switchselect{
-    display: flex;
-    margin-top: -10px;
-    margin-left: -75px;
-    span{
-      margin-top: 5px;
-    }
-  }
-}
-
-.selection2{
-  display: flex;
-  padding-left: 15px;
-  img{
-    height: 100px;
-    height: 100px;
-  }
-  label{
-    width: 100px;
-    margin-top: 30px;
-    margin-left: 20px;
-  }
-}
-
-.axis-options {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 20px;
-  margin-top: 15px;
-}
-
-.axis-option {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  cursor: pointer;
-  padding: 10px;
-  border-radius: 6px;
-  transition: all 0.3s;
-}
-
-.axis-option.selected {
-  background-color: #555;
-  box-shadow: 0 0 0 2px #30a9f5;
-}
-
-.axis-color {
-  width: 60px;
-  height: 60px;
-  border-radius: 10%;
-  margin-bottom: 8px;
-}
-
-.axis-name {
-  font-size: 14px;
-}
-
-/* 添加键盘按键选中样式 */
-.key.axisSelected {
-  box-shadow: 0 0 0 3px #ff6600;
-}  
-
-.key-params {
-  font-size: 8px;
-  line-height: 1.1;
-  margin-top: 2px;
-}
-
-/* 调整键标签布局 */
-.key-label {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  width: 100%;
-  height: 100%;
-  background: rgba(0, 0, 0, 0.3);
-  border-radius: 4px;
-  padding: 2px 4px;
-}
-
-
-.key-params {
-  position: absolute;
-  width: 100%;
-  height: 100%;
-  top: 0;
-  left: 0;
-  pointer-events: none; /* 防止点击参数时干扰按键点击 */
-}
-
-/* 非RT模式：单个参数样式 */
-.single-param {
-  position: absolute;
-  color: #00ff00; /* 绿色字体 */
-  font-size: 10px; /* 小字体 */
-  font-weight: bold;
-  text-shadow: 0 0 2px rgba(0, 0, 0, 0.7); /* 添加文字阴影提高可读性 */
-}
-
-.top-center {
-  top: 5px;
-  left: 50%;
-  transform: translateX(-50%);
-}
-
-/* RT模式：四个参数样式 */
-.multi-param {
-  position: absolute;
-  color: #00ff00; /* 绿色字体 */
-  font-size: 9px; /* 更小的字体 */
-  font-weight: bold;
-  text-shadow: 0 0 2px rgba(0, 0, 0, 0.7); /* 添加文字阴影提高可读性 */
-}
-
-.top-left {
-  top: 3px;
-  left: 3px;
-}
-
-.top-right {
-  top: 3px;
-  right: 3px;
-}
-
-.bottom-left {
-  bottom: 3px;
-  left: 3px;
-}
-
-.bottom-right {
-  bottom: 3px;
-  right: 3px;
-}
-
-/* 调整键值显示位置 */
-.key-value {
-  position: relative;
-  z-index: 1; /* 确保键值显示在参数上方 */
-}
-
-.calibration-params {
-  position: relative;
-  width: 100%;
-  height: 100%;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  align-items: center;
-}
-
-.calibration-top {
-  position: absolute;
-  top: 1px;
-  color: #00ff00; /* 绿色字体 */
-  font-size: 10px;
-  font-weight: bold;
-  text-shadow: 0 0 2px rgba(0, 0, 0, 0.7);
-}
-
-.calibration-bottom,.dks-indicator {
-  position: absolute;
-  bottom: 1px;
-  color: #00ff00; /* 绿色字体 */
-  font-size: 10px;
-  font-weight: bold;
-  text-shadow: 0 0 2px rgba(0, 0, 0, 0.7);
-}
-
-.key-value {
-  position: relative;
-  z-index: 1;
-}
-
-.key.calibrating {
-  animation: pulse 1.5s infinite;
-  background-color: #444 !important; /* 校准中的蓝色 */
-}
-
-@keyframes pulse {
-  0% { transform: scale(1); }
-  50% { transform: scale(1.2); }
-  100% { transform: scale(1); }
-}
-
-.key.calibrated {
-  background-color: #00ff00 !important; /* 校准成功的绿色 */
-}
-
-.calibration-button {
-  padding: 15px 30px;
-  font-size: 18px;
-  font-weight: bold;
-  border: none;
-  border-radius: 8px;
-  cursor: pointer;
-  transition: all 0.3s;
-  text-align: center;
-  width: 200px; /* 设置固定宽度 */
-  margin: 20px auto; /* 居中显示 */
-  display: block; /* 块级元素 */
-}
-
-.start-calibration {
-  background-color: #13ce66; /* 绿色 */
-  color: white;
-  box-shadow: 0 4px 8px rgba(0, 0, 0, 0.2);
-}
-
-.save-calibration {
-  background-color: #1e81b0; /* 蓝色 */
-  color: white;
-  box-shadow: 0 4px 8px rgba(0, 0, 0, 0.2);
-}
-
-.start-calibration:hover {
-  background-color: #0fa958;
-  transform: translateY(-2px);
-  box-shadow: 0 6px 12px rgba(0, 0, 0, 0.3);
-}
-
-.save-calibration:hover {
-  background-color: #16658a;
-  transform: translateY(-2px);
-  box-shadow: 0 6px 12px rgba(0, 0, 0, 0.3);
-}
-
-.calibration-progress {
-  text-align: center;
-  font-size: 16px;
-  color: #ff9900;
-  margin-top: 15px;
-  font-weight: bold;
-}
-
-
-/* 添加DKS键盘样式 */
-.dks-keyboard-popup {
-  width: 100%;
-  margin-top: -65px;
-}
-
-.dks-keyboard-popup .status {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 20px;
-  color: white;
-  width: 100%;
-}
-
-.dks-keyboard-popup .seleters {
-  position: absolute;
-  display: flex;
-  top: 0;
-  left: 0;
-  flex-direction: column;
-  align-items: flex-start;
-  padding: 10px 0px;
-}
-
-.dks-keyboard-popup .radio-group {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.dks-keyboard-popup .keyboard-display {
-  padding-top: 60px;
-  width: 100%;
-  height: 100%;
-}
-
-.dks-keyboard-popup .keyboard-row_under {
-  display: flex;
-  position: relative;
-  height: v-bind('baseKeyHeight_under + "px"');
-  align-items: flex-start;
-  margin-bottom: 4px;
-}
-
-.dks-keyboard-popup .keyboard-display .key {
-  position: relative;
-  margin-right: 4px;
-  background-color: #444;
-  border: 1px solid #555;
-  border-radius: 4px;
-  display: flex;
-  color: white;
-  align-items: center;
-  justify-content: center;
-  transition: all 0.2s;
-  cursor: pointer;
-}
-
-.dks-keyboard-popup .keyboard-display .key.active {
-  background-color: #73c1f1;
-  transform: translateY(2px);
-  box-shadow: 0 1px 0 #222;
-  border-color: #91d5ff;
-}
-
-.dks-keyboard-popup .keyboard-display .key.selected {
-  box-shadow: 0 0 0 3px #73c1f1;
-  z-index: 10;
-  transform: scale(1.05);
-}
-
-.dks-keyboard-popup .keyboard-display .key-label {
-  width: 100%;
-  height: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 2px;
-  font-size: 12px;
-  word-break: break-word;
-  text-align: center;
-}
-
-.dks-keyboard-popup .keyboard-display .key-value {
-  font-size: 10px;
-  color: #fff;
-}
-.left-cavnos {
-  display: flex;
-  width: 30%;
-  padding-top: 5px;
-  border-radius: 8px;
-  height: 100%;
-  box-sizing: border-box;
-}
-
-.dks-matrix-container h3 {
-  margin-top: -10px;
-  color: #fff;
-  text-align: center;
-  margin-bottom: 15px;
-  font-size: 16px;
-}
-
-.key[draggable="true"] {
-  cursor: grab;
-  transition: all 0.2s ease;
-}
-
-.key[draggable="true"]:active {
-  cursor: grabbing;
-  transform: scale(0.95);
-}
-
-/* 添加拖拽时的视觉效果 */
-.dks-keyboard-popup .keyboard-display .key:active[draggable="true"] {
-  opacity: 0.7;
-  transform: scale(0.95);
-}
-
-.matrix-grid {
-  display: flex;
-}
-
-.property-label {
-  color: #ccc;
-  font-size: 12px;
-  margin-top: 6px;
-  height: 40px;
-  width: 60px;
-  text-align: center;
-}
-
-.matrix-cells {
-  position: relative;
-  flex-grow: 1;
-}
-
-.matrix-row {
-  display: flex;
-  margin-bottom: 4px;
-}
-
-.matrix-cell {
-  width: 40px;
-  height: 40px;
-  user-select: none;
-  margin-right: 4px;
-  background-color: #444;
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  position: relative;
-  transition: all 0.2s ease;
-}
-
-.matrix-cell:hover {
-  background-color: #555;
-}
-
-.matrix-cell.active {
-  background-color: #3a3a3a;
-}
-
-.matrix-cell.active .cell-circle {
-  background-color: #73c1f1;
-  box-shadow: 0 0 8px rgba(115, 193, 241, 0.7);
-  animation: pulse 0.5s ease-out;
-}
-
-.cell-circle {
-  width: 20px; /* 变小了 */
-  height: 20px; /* 变小了 */
-  border-radius: 50%;
-  background-color: #666;
-  transition: all 0.2s ease;
-}
-
-.lines-layer {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 100%;
-  pointer-events: none;
-}
-
-.matrix-controls {
-  margin-left: -20px;
-  margin-right: 20px;
-}
-
-.matrix-btn {
-  padding: 8px 12px;
-  margin-top: 10px;
-  margin-left: 20px;
-  width: 100px;
-  background-color: #444;
-  color: white;
-  border: none;
-  border-radius: 4px;
-  cursor: pointer;
-  transition: background-color 0.3s;
-  font-size: 12px;
-}
-
-.matrix-btn:hover {
-  background-color: #555;
-}
-
-.save-btn {
-  background-color: #1e81b0;
-}
-
-.save-btn:hover {
-  background-color: #16658a;
-}
-
-/* 键盘键选中状态 */
-.key.selected-for-left {
-  background-color: #179bed !important;
-  transform: scale(1.05);
-  box-shadow: 0 0 20px rgba(115, 193, 241, 0.7);
-  z-index: 10;
-}
-
-/* 键盘键悬停效果 */
-.key:hover {
-  transform: scale(1.03);
-  box-shadow: 0 0 5px rgba(255, 255, 255, 0.5);
-}
-
-.vertical-matrix-container {
-  position: relative;
-  width: 120px;
-  height: 400px;
-  margin-left: 20px;
-}
-
-.vertical-line {
-  position: absolute;
-  left: 50px;
-  top: 0;
-  width: 40px;
-  height: 100%;
-  border: 1px solid #ccc;
-  background: rgba(148, 148, 148, 0.2);
-  border-radius: 60px;
-  z-index: 1; /* 确保背景在最下层 */
-}
-
-.line-segment {
-  position: absolute;
-  width: 120px;
-  height: 100px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  cursor: pointer;
-  transition: all 0.3s ease;
-  padding: 0 10px;
-  user-select: none;
-  z-index: 3; /* 确保分段内容在线条上方 */
-}
-
-.line-segment:nth-child(1) { top: 0; }
-.line-segment:nth-child(2) { top: 100px; }
-.line-segment:nth-child(3) { top: 200px; }
-.line-segment:nth-child(4) { top: 300px; }
-
-.segment-circle {
-  margin-left: 0px;
-  width: 40px;
-  height: 40px;
-  border-radius: 50%;
-  background-color: #666;
-  transition: all 0.3s ease;
-  flex-shrink: 0;
-  border: 3px solid transparent;
-  position: relative;
-  z-index: 4;
-}
-
-.line-segment.active .segment-circle {
-  box-shadow: 0 0 12px currentColor;
-  border: 3px solid white;
-  animation: pulse 10s infinite;
-}
-
-.line-segment:not(.active) .segment-circle {
-  box-shadow: none;
-  border: 3px solid transparent;
-}
-
-.line-segment:nth-child(1) .segment-circle {
-  background-color: #ff6b6b;
-}
-.line-segment:nth-child(2) .segment-circle {
-  background-color: #4ecdc4;
-}
-.line-segment:nth-child(3) .segment-circle {
-  background-color: #ffe66d;
-}
-.line-segment:nth-child(4) .segment-circle {
-  background-color: #6b5b95;
-}
-
-/* 激活状态的颜色加深 */
-.line-segment:nth-child(1).active .segment-circle {
-  background-color: #ff4757;
-}
-.line-segment:nth-child(2).active .segment-circle {
-  background-color: #2bcbba;
-}
-.line-segment:nth-child(3).active .segment-circle {
-  background-color: #ffd32a;
-}
-.line-segment:nth-child(4).active .segment-circle {
-  background-color: #546de5;
-}
-
-@keyframes pulse {
-  0% { transform: scale(1); }
-  50% { transform: scale(1.1); }
-  100% { transform: scale(1); }
-}
-
-.segment-label {
-  position: absolute;
-  left: 45px;
-  color: #ccc;
-  font-size: 12px;
-  white-space: nowrap;
-}
-
-.vertical-lines-layer {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 100%;
-  margin-left: 13px;
-  pointer-events: none;
-  z-index: 1; /* 确保线条在圆点下方 */
-}
-
-.vertical-lines-layer line {
-  filter: drop-shadow(0 0 2px rgba(0, 0, 0, 0.5));
-}
-
-.line-color-0 { 
-  stroke: #ff6b6b; 
-  stroke-width: 30; 
-  stroke-linecap: round;
-}
-.line-color-1 { 
-  stroke: #4ecdc4; 
-  stroke-width: 30;
-  stroke-linecap: round;
-}
-.line-color-2 { 
-  stroke: #ffe66d; 
-  stroke-width: 30;
-  stroke-linecap: round;
-}
-.line-color-3 { 
-  stroke: #6b5b95; 
-  stroke-width: 30;
-  stroke-linecap: round;
-}
-
-.segment-container {
-  position: relative;
-  width: 40px;
-  height: 40px;
-  margin-left: -10px;
-  z-index: 3; 
-}
-
-.segment-circle {
-  width: 40px;
-  height: 40px;
-  border-radius: 50%;
-  background-color: #666;
-  transition: all 0.3s ease;
-  flex-shrink: 0;
-  border: 3px solid transparent;
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.key-value-display {
-  color: white;
-  font-size: 12px;
-  font-weight: bold;
-  text-align: center;
-  z-index: 2;
-}
-
-.remove-btn {
-  position: absolute;
-  top: -5px;
-  right: -5px;
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  background-color: #ff4757;
-  color: white;
-  font-size: 12px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  z-index: 3;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
-  transition: all 0.2s;
-}
-
-.remove-btn:hover {
-  transform: scale(1.2);
-  background-color: #ff6b6b;
-}
-
-.line-segment.drag-over {
-  transform: scale(1.1);
-}
-
-
-
-.socd-container {
-  display: flex;
-  height: 100%;
   padding: 20px;
-  color: white;
-}
-
-.socd-content {
-  flex-direction: column;
-  gap: 20px;
-}
-
-.selected-keys {
-  justify-content: center;
-  margin: -10px 0;
-}
-.key-text{
-  margin-bottom: 10px;
-  margin-left: 40px;
-  span{
-    font-size: 20px;
-  }
-}
-
-.key-pair {
-  display: flex;
-  align-items: center;
-  gap: 15px;
-}
-
-.key-display {
-  width: 100px;
-  height: 50px;
-  background-color: #444;
+  background-color: #f5f7fa;
   border-radius: 8px;
+  box-shadow: 0 2px 12px 0 rgba(0, 0, 0, 0.1);
+}
+
+.settings-header {
+  margin-bottom: 20px;
+  text-align: center;
+}
+
+.settings-header h2 {
+  color: #303133;
+  font-size: 24px;
   display: flex;
   align-items: center;
   justify-content: center;
-  position: relative;
-  cursor: pointer;
-  transition: all 0.3s;
-  border: 2px solid #666;
+}
+
+.settings-header i {
+  margin-right: 10px;
+  font-size: 28px;
+}
+
+.settings-main {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 20px;
+  margin-bottom: 30px;
+}
+
+.setting-card {
+  border-radius: 8px;
+  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.1);
+}
+
+.card-header {
+  display: flex;
+  align-items: center;
+  font-weight: bold;
   font-size: 16px;
 }
 
-.key-display.active {
-  background-color: #555;
-  border-color: #30a9f5;
-  color: white;
-}
-
-.key-display:hover {
-  background-color: #555;
-}
-
-.connector {
-  font-size: 20px;
-  color: white;
-}
-
-.remove-key {
-  position: absolute;
-  top: -8px;
-  right: -8px;
-  width: 20px;
-  height: 20px;
-  background-color: #ff4757;
-  color: white;
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 14px;
-  cursor: pointer;
-  transition: all 0.2s;
-}
-
-.remove-key:hover {
-  transform: scale(1.1);
-}
-
-/* 模式选择样式 */
-.mode-selection {
-  width: 300px;
-  display: flex;
-  align-items: center;
-  text-align: left;
-  gap: 10px;
-  margin: 20px 0;
-}
-
-.mode-selection label {
-  width: 80px;
-  font-size: 20px;
-}
-
-/* 操作按钮样式 */
-.actions {
-  display: flex;
-  text-align: left;
-  gap: 10px;
-}
-
-.btn {
-  padding: 5px 52px;
-  border: none;
-  border-radius: 6px;
+.card-header i {
+  margin-right: 8px;
   font-size: 18px;
-  cursor: pointer;
-  transition: all 0.3s;
 }
 
-.btn.apply {
-  background-color: #1e81b0;
-  color: white;
-}
-
-.btn.apply:hover {
-  background-color: #16658a;
-}
-
-.btn.clear {
-  background-color: #ff4757;
-  color: white;
-}
-
-.btn.clear:hover {
-  background-color: #ff6b6b;
-}
-
-.key-display.drag-over {
-  background-color: #30a9f5 !important;
-  border-color: #ffffff !important;
-  transform: scale(1.05);
-}
-
-/* 键盘键拖拽样式 */
-.key[draggable="true"] {
-  cursor: grab;
-}
-
-.key[draggable="true"]:active {
-  cursor: grabbing;
-}
-.key-display.selecting {
-  animation: pulse-border 1s infinite;
-  border-color: #30a9f5 !important;
-}
-
-@keyframes pulse-border {
-  0% { box-shadow: 0 0 0 0 rgba(48, 169, 245, 0.7); }
-  70% { box-shadow: 0 0 0 10px rgba(48, 169, 245, 0); }
-  100% { box-shadow: 0 0 0 0 rgba(48, 169, 245, 0); }
-}
-
-/* 添加键盘键选中状态样式 */
-.keyboard-container .key.selected-socd {
-  box-shadow: 0 0 0 2px #30a9f5;
-  transform: scale(1.05);
-  z-index: 10;
-}
-
-.concave-matrix-container {
-  margin-top: -40px;
-  margin-left: -40px;
-  position: relative;
-  width: 300px;
-  height: 300px;
-}
-
-.concave-lines-layer {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 100%;
-  pointer-events: none;
-  z-index: 1;
-}
-
-.concave-lines-layer line {
-  stroke-width: 30;
-  stroke-linecap: round;
-}
-
-.line-color-0 { stroke: #ff6b6b; }
-.line-color-1 { stroke: #4ecdc4; }
-.line-color-2 { stroke: #ffe66d; }
-.line-color-3 { stroke: #6b5b95; }
-
-.concave-points-container {
-  position: relative;
-  width: 100%;
-  height: 100%;
-}
-
-.concave-point {
-  position: absolute;
-  width: 200px;
-  height: 150px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  transition: all 0.3s ease;
-  z-index: 3;
-}
-
-.point-top-left {
-  top: 0;
-  left: 0;
-}
-
-.point-bottom-left {
-  bottom: 0;
-  left: 0;
-}
-
-.point-bottom-right {
-  bottom: 0;
-  right: 0;
-}
-
-.bgpage{
-  position:absolute;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  width: 50%;
-  height: 70%;
-  border: 50px solid #cccccc;
-  border-top: none;
-  border-radius: 0 0 20px 20px;
- z-index:1;
-}
-
-.point-top-right {
-  top: 0;
-  right: 0;
-}
-
-.point-circle {
-  width: 40px;
-  height: 40px;
-  border-radius: 50%;
+.setting-item {
+  margin-bottom: 20px;
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
+}
+
+.setting-item .label {
+  min-width: 100px;
+  margin-right: 10px;
+  color: #606266;
+}
+
+.settings-footer {
+  display: flex;
   justify-content: center;
-  transition: all 0.3s ease;
-  border: 3px solid transparent;
-  position: relative;
+  gap: 20px;
+  padding-top: 20px;
+  border-top: 1px solid #e4e7ed;
 }
 
-.concave-point.active .point-circle {
-  box-shadow: 0 0 12px currentColor;
-  border: 3px solid white;
-  animation: pulse 1.5s infinite;
+.el-select {
+  flex: 1;
+  min-width: 200px;
+  margin-right: 10px;
 }
 
-.point-label {
-  color: #ccc;
-  font-size: 9px;
-  text-align: center;
+.el-slider {
+  flex: 1;
+  min-width: 200px;
+}
+
+@media (max-width: 768px) {
+  .settings-main {
+    grid-template-columns: 1fr;
+  }
+
+  .setting-item {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .setting-item .label {
+    margin-bottom: 8px;
+  }
+
+  .el-select,
+  .el-slider {
+    width: 100%;
+    margin-right: 0;
+    margin-bottom: 10px;
+  }
+}
+
+.firmware-update-dialog{
+  height:80vh;
 }
 </style>

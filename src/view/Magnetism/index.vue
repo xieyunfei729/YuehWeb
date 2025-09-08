@@ -65,16 +65,30 @@
               <template v-else-if="activeTab === 'dks'">
                 <div  class="calibration-params">
                   <div class="key-value">{{ key.values[tier] }}</div>
-                  <div v-if="dksStatus[key.code] === 1" class="dks-indicator">DKS1</div>
-                  <div v-if="dksStatus[key.code] === 2" class="dks-indicator">DKS2</div>
+                  <div v-if="dksStatus[key.code] === 1 && tierDKS[key.code] == tier " class="dks-indicator">DKS1</div>
+                  <div v-if="dksStatus[key.code] === 2 && tierDKS[key.code] == tier " class="dks-indicator">DKS2</div>
                 </div>
               </template>
 
               <template v-else-if="activeTab === 'socd'">
                 <div  class="calibration-params">
                   <div class="key-value">{{ key.values[tier] }}</div>
-                  <div v-if="socdStatus[key.code] === 1" class="dks-indicator">SOCD1</div>
-                  <div v-if="socdStatus[key.code] === 2" class="dks-indicator">SOCD2</div>
+                  <div v-if="socdStatus[key.code] === 1 && tierSOCD[key.code] == tier" class="dks-indicator">SOCD1</div>
+                  <div v-if="socdStatus[key.code] === 2 && tierSOCD[key.code] == tier" class="dks-indicator">SOCD2</div>
+                </div>
+              </template>
+              <template v-else-if="activeTab === 'mt'">
+                <div  class="calibration-params">
+                  <div class="key-value">{{ key.values[tier] }}</div>
+                  <div v-if="mtStatus[key.code] === 1 && tierMT[key.code] == tier" class="dks-indicator">MT1</div>
+                  <div v-if="mtStatus[key.code] === 2 && tierMT[key.code] == tier" class="dks-indicator">MT2</div>
+                </div>
+              </template>
+              <template v-else-if="activeTab === 'tgl'">
+                <div class="calibration-params">
+                  <div class="key-value">{{ key.values[tier] }}</div>
+                  <div v-if="tglStatus[key.code] === 1 && tierTGL[key.code] == tier" class="dks-indicator">TGL1</div>
+                  <div v-if="tglStatus[key.code] === 2 && tierTGL[key.code] == tier" class="dks-indicator">TGL2</div>
                 </div>
               </template>
               <template v-else>
@@ -168,10 +182,10 @@
                   <el-slider 
                     v-model="triggerDistance" 
                     vertical 
-                    height="120px" 
+                    height="120px"
                     :min="currentMin" 
                     :max="currentMax" 
-                    :step="0.01"
+                    :step="0.05"
                   />
                 </div>
               </div>
@@ -290,8 +304,6 @@
                       </div>
                       <div class="point-label" style="margin-top: -30px; margin-left: 100px;">↑ 2.9mm</div>
                     </div>
-                    
-                    <!-- 右上点 (4) -->
                     <div 
                       :class="['concave-point', 'point-top-right', { 'active': isPointActive(3) }]"
                       @mousedown="startConcaveDrawing($event, 3)"
@@ -314,21 +326,13 @@
             </div>
             <div class="matrix-controls">
               <button class="matrix-btn" @click="clearAll">清除所有</button>
-              <button class="matrix-btn save-btn" @click="saveMatrix">生效dks</button>
+              <button class="matrix-btn save-btn" @click="applyDks">生效dks</button>
               <button class="matrix-btn save-btn" @click="clearMatrix">清除dks</button>
             </div>
           </div>
               <div class="axis-selection">
                 <div class="dks-keyboard-popup">
                   <div class="status">
-                    <!-- <div class="seleters">
-                      <div class="radio-group">
-                        <el-radio-group v-model="currentDisplayLayout" size="small">
-                          <el-radio-button label="main">主键盘</el-radio-button>
-                          <el-radio-button label="function">功能键</el-radio-button>
-                        </el-radio-group>
-                      </div>
-                    </div> -->
                     <div class="keyboard-display">
                       <div v-for="(row, rowIndex) in displayKeyboardLayout" 
                           :key="'display-'+rowIndex" 
@@ -419,6 +423,175 @@
               </div>
             </div>
           </div>
+          <div v-if="activeTab === 'mt'">
+            <div class="switch-content">
+              <div class="socd-content">
+                <div class="selected-keys">
+                  <div class="key-text">
+                    <span>单击</span>
+                    <span style="margin-left: 110px;">长按</span>
+                  </div>
+                  <div class="key-pair">
+                    <div 
+                      class="key-display" 
+                      :class="{ active: mtKeys[0], 'selecting': selectingMtKeyIndex === 0 }"
+                      @drop="onMtDrop($event, 0)"
+                      @dragover.prevent
+                      @dragenter="onMtDragEnter($event, 0)"
+                      @dragleave="onMtDragLeave($event, 0)"
+                      @click="selectMtKey(0)"
+                    >
+                      {{ mtKeys[0] ? mtKeys[0].value : '选择单击键' }}
+                      <span v-if="mtKeys[0]" class="remove-key" @click.stop="removeMtKey(0)">×</span>
+                    </div>
+                    <div class="connector">+</div>
+                    <div 
+                      class="key-display" 
+                      :class="{ active: mtKeys[1], 'selecting': selectingMtKeyIndex === 1 }"
+                      @drop="onMtDrop($event, 1)"
+                      @dragover.prevent
+                      @dragenter="onMtDragEnter($event, 1)"
+                      @dragleave="onMtDragLeave($event, 1)"
+                      @click="selectMtKey(1)"
+                    >
+                      {{ mtKeys[1] ? mtKeys[1].value : '选择长按键' }}
+                      <span v-if="mtKeys[1]" class="remove-key" @click.stop="removeMtKey(1)">×</span>
+                    </div>
+                  </div>
+                </div>
+                <div class="selection3">
+                  <span>长按时间：</span>
+                  <el-slider 
+                    v-model="timeMT" 
+                    :min="1" 
+                    :max="2000" 
+                    :step="1"
+                  />
+                  <p>{{ timeMT + "ms" }}</p>
+                </div>
+                <span class="selection_text">单击为一种按键功能，长按为另一种按键功能</span>
+                <div class="actions">
+                  <button class="btn apply" @click="applyMt">应用</button>
+                  <button class="btn clear" @click="clearMt">清除</button>
+                </div>
+              </div>
+              <div class="axis-selection">
+                <div class="dks-keyboard-popup">
+                  <div class="status">
+                    <div class="keyboard-display">
+                      <div v-for="(row, rowIndex) in displayKeyboardLayout" 
+                          :key="'display-'+rowIndex" 
+                          class="keyboard-row_under">
+                        <div 
+                          v-for="(key, keyIndex) in row" 
+                          :key="'display-'+rowIndex+'-'+keyIndex"
+                          :class="['key', { 
+                            active: pressedKeysPopup.has(key.code), 
+                            empty: key.type === 'empty',
+                            tall: key.isTall,
+                            selected: selectedKeys.some(k => k.matrix.join(',') === key.matrix.join(','))
+                          }]"
+                          @click="assignKeyToMt(key)"
+                          @mouseenter="highlightKey(key)"
+                          @mouseleave="unhighlightKey(key)"
+                          draggable="true"
+                          @dragstart="handleDragStart($event, key)"
+                          @dragend="handleDragEnd($event)"
+                          :style="{
+                            width: key.width + 'px',
+                            height: key.isTall ? (baseKeyHeight_under * 2.25) + 'px' : baseKeyHeight_under + 'px',
+                            'margin-left': key.marginLeft + 'px',
+                          }"
+                        >
+                          <div v-if="key.type === 'key'" class="key-label">
+                            <div class="key-value">{{ key.value }}</div>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <!-- 在TGL部分的模板中添加事件处理 -->
+<div v-if="activeTab === 'tgl'">
+  <div class="switch-content">
+    <div class="socd-content">
+      <div class="selected-keys">
+        <div class="key-text-tgl">
+          <span>持续触发</span>
+        </div>
+        <div class="key-pair">
+          <div 
+            class="key-display-tgl" 
+            :class="{ active: tglKeys[0], 'selecting': selectingTglKeyIndex === 0 }"
+            @drop="onTglDrop($event, 0)"
+            @dragover.prevent
+            @dragenter="onTglDragEnter($event, 0)"
+            @dragleave="onTglDragLeave($event, 0)"
+            @click="selectTglKey(0)"
+          >
+            {{ tglKeys[0] ? tglKeys[0].value : '选择按键' }}
+            <span v-if="tglKeys[0]" class="remove-key" @click.stop="removeTglKey(0)">×</span>
+          </div>
+        </div>
+      </div>
+      <div class="selection3">
+        <span>长按时间：</span>
+        <el-slider 
+          v-model="timeTGL" 
+          :min="1" 
+          :max="2000" 
+          :step="1"
+        />
+        <p>{{ timeTGL + "ms" }}</p>
+      </div>
+      <span class="selection_text">单击按键可开/关持续触发，长按则为持续触发直至按键抬起</span>
+      <div class="actions">
+        <button class="btn apply" @click="applyTgl">应用</button>
+        <button class="btn clear" @click="clearTgl">清除</button>
+      </div>
+    </div>
+    <div class="axis-selection">
+      <div class="dks-keyboard-popup">
+        <div class="status">
+          <div class="keyboard-display">
+            <div v-for="(row, rowIndex) in displayKeyboardLayout" 
+                :key="'display-'+rowIndex" 
+                class="keyboard-row_under">
+              <div 
+                v-for="(key, keyIndex) in row" 
+                :key="'display-'+rowIndex+'-'+keyIndex"
+                :class="['key', { 
+                  active: pressedKeysPopup.has(key.code), 
+                  empty: key.type === 'empty',
+                  tall: key.isTall,
+                  selected: selectedKeys.some(k => k.matrix.join(',') === key.matrix.join(','))
+                }]"
+                @click="assignKeyToTgl(key)"
+                @mouseenter="highlightKey(key)"
+                @mouseleave="unhighlightKey(key)"
+                draggable="true"
+                @dragstart="handleDragStart($event, key)"
+                @dragend="handleDragEnd($event)"
+                :style="{
+                  width: key.width + 'px',
+                  height: key.isTall ? (baseKeyHeight_under * 2.25) + 'px' : baseKeyHeight_under + 'px',
+                  'margin-left': key.marginLeft + 'px',
+                }"
+              >
+                <div v-if="key.type === 'key'" class="key-label">
+                  <div class="key-value">{{ key.value }}</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
       </div>
     </div>
   </div>
@@ -463,6 +636,7 @@ const displayKeyboardLayout = ref([]);
 const pressedKeysPopup = ref(new Set());
 const selectedKeys = ref([]);
 const selectedAxis = ref(0);
+const tierDKS = ref({})
 
 const selectedKey = ref(Array(4).fill().map(() => ({ value: null, matrix: null })));
 const matrixData = ref(Array(4).fill().map(() => Array(4).fill(false)));
@@ -505,15 +679,35 @@ const isConcaveDrawing = ref(false);
 const startConcavePoint = ref(null);
 const countconve = ref([]);
 const countsocd = ref([]);
+const countmt = ref([]);
+const counttgl = ref([]);
 const countkey = ref([]);
-const countkeysocd = ref([]);
+const tierSOCD = ref({})
+
+// 添加MT相关的响应式变量
+const tierMT = ref([]);
+const mtStatus = ref({});
+const timeMT = ref(0);
+const mtKeys = ref([null, null]);
+const selectingMtKeyIndex = ref(null);
+const selectedMtKey = ref(null);
+
+// 添加TGL相关的响应式变量
+const tierTGL = ref([]);
+const tglStatus = ref({});
+const timeTGL = ref(0);
+const tglKeys = ref([null]);
+const selectingTglKeyIndex = ref(null);
+const selectedTglKey = ref(null);
 
 const tabs = [
   { id: 'switch', label: '轴体' },
   { id: 'calibration', label: '按键校准' },
   { id: 'performance', label: '性能' },
   { id: 'dks', label: 'DKS' },
-  { id: 'socd', label: 'SOCD' }
+  { id: 'socd', label: 'SOCD' },
+  { id: 'mt', label: 'MT' },
+  { id: 'tgl', label: 'TGL' }
 ];
 const activeTab = ref('performance');
 const axisTypes = ref([
@@ -697,7 +891,7 @@ const changeactiveTab = (tab) => {
             color: k.color
           };
         }
-        return '#444';
+        return k;
       });
     });
   }
@@ -708,6 +902,12 @@ const changeactiveTab = (tab) => {
   }
   if (tab === 'socd') {
     initSocd();
+  }
+  if (tab === 'mt') {
+    initMt();
+  }
+  if (tab === 'tgl') {
+    initTgl();
   }
 }
 
@@ -1204,6 +1404,30 @@ const toggleKeyboardKey = (key, event) => {
           pressedKeys.value.delete(key.code);
         }, 200);
       }
+    } else if (activeTab.value === 'mt') {
+      if (selectedMtKey.value && selectedMtKey.value.code === key.code) {
+        selectedMtKey.value = null;
+        key.selected = false;
+      } else {
+        if (selectedMtKey.value) {
+          const prevKey = findKeyByCode(selectedMtKey.value.code);
+          if (prevKey) prevKey.selected = false;
+        }
+        selectedMtKey.value = {...key};
+        key.selected = true;
+      }
+    } else if (activeTab.value === 'tgl') {
+      if (selectedTglKey.value && selectedTglKey.value.code === key.code) {
+        selectedTglKey.value = null;
+        key.selected = false;
+      } else {
+        if (selectedTglKey.value) {
+          const prevKey = findKeyByCode(selectedTglKey.value.code);
+          if (prevKey) prevKey.selected = false;
+        }
+        selectedTglKey.value = {...key};
+        key.selected = true;
+      }
     }else {
       pressedKeys.value.add(key.code);
       setTimeout(() => {
@@ -1446,6 +1670,15 @@ const handleDragStart = (e, key) => {
     });
     e.dataTransfer.setData('application/json', keyData);
     e.target.style.opacity = '0.5';
+  } else if (activeTab.value === 'socd' || activeTab.value === 'mt' || activeTab.value === 'tgl') {
+    const keyData = JSON.stringify({
+      value: key.values ? key.values[tier.value] : key.value,
+      matrix: key.matrix,
+      rawValue: key.rawValue,
+      source: activeTab.value === 'socd' ? 'main-keyboard' : 'display-keyboard'
+    });
+    e.dataTransfer.setData('application/json', keyData);
+    e.target.style.opacity = '0.5';
   }
 };
 
@@ -1475,7 +1708,7 @@ const getAutoDksIndex = () => {
 };
 
 // 保存矩阵设置
-const saveMatrix = async () => {  
+const applyDks = async () => {  
   if (!selectedDksKey.value) {
     ElMessage.warning('请先选择一个按键');
     return;
@@ -1520,6 +1753,7 @@ const saveMatrix = async () => {
     await useUserstore.hidDevice.sendReport(0x0, frame);
     const response = await waitForResponse();
     const keyCode = `key-${row}-${col}`;
+    tierDKS.value[keyCode] = tier.value
     dksStatus.value[keyCode] = count-15;
     countconve.value[count-15] = dksParams.value.stateBytes;
     countkey.value[count-15] = keycodes;
@@ -1543,8 +1777,6 @@ const clearMatrix = async () => {
     const row = selectedDksKey.value.matrix[0];
     const col = selectedDksKey.value.matrix[1];
     const keyCode = `key-${row}-${col}`;
-    console.log(dksStatus.value[keyCode]);
-    
     if (dksStatus.value[keyCode] == undefined) {
       ElMessage.warning('该按键并未设DKS');
       return;
@@ -1561,6 +1793,7 @@ const clearMatrix = async () => {
     countconve.value[dksStatus.value[keyCode]] = undefined;
     countkey.value[dksStatus.value[keyCode]] = undefined;
     dksStatus.value[keyCode] = undefined;
+    tierDKS.value[keyCode] = undefined
     if (response && response[0] === 0xAA && response[1] === 0x55) {
       ElMessage.success('DKS已清除');
     } else {
@@ -1594,6 +1827,7 @@ const fetchDKSData = async () => {
       const row = rowCol >> 5;
       const col = rowCol & 0x1F;
       const keyCode = `key-${row}-${col}`;
+      tierDKS.value[keyCode] = layer
       dksStatus.value[keyCode] = count - 15;
       countconve.value[count - 15] = stateBytes;
       countkey.value[count - 15] = keycodes;
@@ -1836,17 +2070,12 @@ const updateConcaveLinesFromMatrix = () => {
 const onConcaveDrop = (e, index) => {
   e.preventDefault();
   if (activeTab.value !== 'dks') return;
-  
-  try {
-    const keyData = JSON.parse(e.dataTransfer.getData('application/json'));
-    if (keyData.source === 'display-keyboard') {
-      selectedKey.value[index] = {
-        value: keyData.value,
-        matrix: keyData.matrix
-      };
-    }
-  } catch (error) {
-    console.error('拖拽数据处理错误:', error);
+  const keyData = JSON.parse(e.dataTransfer.getData('application/json'));
+  if (keyData.source === 'display-keyboard') {
+    selectedKey.value[index] = {
+      value: keyData.value,
+      matrix: keyData.matrix
+    };
   }
 };
 
@@ -1933,7 +2162,7 @@ const applySocd = async () => {
     command[0] = 0x37; // 功能码
     command[1] = 0x38; // SOCD子码
     command[2] = 0x31; // SOCD生效
-    command[3] = 0x20; // 固定值
+    command[3] = count; // 固定值
     command[4] = 0x7F;
     const row1 = socdKeys.value[0].row;
     const col1 = socdKeys.value[0].col;
@@ -1945,12 +2174,12 @@ const applySocd = async () => {
     command[8] = selectedSocdMode.value;
     const stateBytes = command.slice(5, 8)
     await useUserstore.hidDevice.sendReport(0x0, command);
-    console.log(command);
-    
     const response = await waitForResponse();
     if (response && response[0] === 0xAA && response[1] === 0x55) {
       const keyCode1 = `key-${row1}-${col1}`;
       const keyCode2 = `key-${row2}-${col2}`;
+      tierSOCD.value[keyCode1] = tier.value
+      tierSOCD.value[keyCode2] = tier.value
       countsocd.value[count - 31] = stateBytes;
       socdStatus.value[keyCode2] = count - 31;
       socdStatus.value[keyCode1] = count - 31;
@@ -1966,10 +2195,17 @@ const clearSocd = async () => {
   }
   try {
     const command = new Uint8Array(32);
+    const row = selectSocdKey.value.matrix[0];
+    const col = selectSocdKey.value.matrix[1];
+    const keyCode = `key-${row}-${col}`;
+    if (socdStatus.value[keyCode] == undefined) {
+      ElMessage.warning('该按键并未设SOCD');
+      return;
+    }
     command[0] = 0x37; // 功能码
     command[1] = 0x38; // SOCD子码
     command[2] = 0x32; // SOCD清除
-    command[3] = 0x20; // 固定值
+    command[3] = socdStatus.value[keyCode] + 31;
     command[4] = 0xFF;
     const row1 = socdKeys.value[0].row;
     const col1 = socdKeys.value[0].col;
@@ -1979,9 +2215,6 @@ const clearSocd = async () => {
     command[6] = (row2 << 5) | col2;
     command[7] = tier.value;
     command[8] = 0x00;
-    for (let i = 9; i < 16; i++) {
-      command[i] = 0x00;
-    }
     await useUserstore.hidDevice.sendReport(0x0, command);
     const response = await waitForResponse();
     if (response && response[0] === 0xAA && response[1] === 0x55) {
@@ -1992,6 +2225,11 @@ const clearSocd = async () => {
         [keyCode1]: false,
         [keyCode2]: false
       };
+      countsocd.value[dksStatus.value[keyCode]] = undefined
+      socdStatus.value[keyCode1] = undefined
+      socdStatus.value[keyCode2] = undefined
+      tierSOCD.value[keyCode1] = undefined
+      tierSOCD.value[keyCode2] = undefined
       keyboardLayout.value.forEach(row => {
         row.forEach(key => {
           if (key.type === 'key') {
@@ -2022,8 +2260,6 @@ const initSocd = async () => {
     while(index > 0){
       index--;
       let response = await waitForResponse();
-      console.log("初始化");
-      console.log(response);
       if(response[2] === 0xfa){break;}
       if (response && response[0] === 0x28 && response[1] === 0x04 &&  response[4] === 0x7f) {
         let count =  response[3]
@@ -2041,6 +2277,8 @@ const initSocd = async () => {
         countsocd.value[count - 31] = stateBytes;
         socdStatus.value[keyCode1] = count - 31;
         socdStatus.value[keyCode2] = count - 31;
+        tierSOCD.value[keyCode1] = layer
+        tierSOCD.value[keyCode2] = layer
           selectedSocdMode.value = socdType;
           let key1Value = '';
           let key2Value = '';
@@ -2331,6 +2569,450 @@ onUnmounted(() => {
   window.removeEventListener('mousemove', handleMouseMove);
   window.removeEventListener('mousemove', handleConcaveMouseMove);
 });
+
+// 添加MT拖拽放置处理
+const onMtDrop = (e, index) => {
+  e.preventDefault();
+  if (activeTab.value !== 'mt') return;
+  
+  try {
+    const keyData = JSON.parse(e.dataTransfer.getData('application/json'));
+    if (keyData.source === 'display-keyboard') {
+      mtKeys.value[index] = {
+        value: keyData.value,
+        rawValue: keyData.rawValue,
+        matrix: keyData.matrix,
+        row: keyData.matrix[0],
+        col: keyData.matrix[1]
+      };
+      e.target.classList.remove('drag-over');
+    }
+  } catch (error) {
+    console.error('拖拽数据处理错误:', error);
+  }
+};
+
+// 添加MT拖拽事件处理
+const onMtDragEnter = (e, index) => {
+  e.preventDefault();
+  e.target.classList.add('drag-over');
+};
+
+const onMtDragLeave = (e, index) => {
+  e.preventDefault();
+  e.target.classList.remove('drag-over');
+};
+
+// 选择MT键
+const selectMtKey = (index) => {
+  selectingMtKeyIndex.value = index;
+  ElMessage.info('请从下方键盘选择一个按键');
+};
+
+// 移除已选MT键
+const removeMtKey = (index) => {
+  mtKeys.value[index] = null;
+};
+
+const assignKeyToMt = (key) => {
+  if (selectingMtKeyIndex.value !== null && key.type === 'key') {
+    mtKeys.value[selectingMtKeyIndex.value] = {
+      value: key.value,
+      rawValue: key.rawValue,
+      matrix: key.matrix,
+      row: key.matrix[0],
+      col: key.matrix[1]
+    };
+    selectingMtKeyIndex.value = null;
+  }
+};
+
+const getAutoMtIndex = () => {
+  const status1 = countmt.value[1];
+  const status2 = countmt.value[2];
+  if (status1 == undefined) return 0x30;
+  if ( status2 == undefined) return 0x31;
+  return 0x31;
+};
+
+// 应用MT设置
+const applyMt = async () => {
+  if (!mtKeys.value[0] || !mtKeys.value[1]) {
+    ElMessage.warning('请选择两个按键');
+    return;
+  }
+  if (!selectedMtKey.value) {
+    ElMessage.warning('请先选择一个MT按键');
+    return;
+  }
+  try {
+    let count = getAutoMtIndex();
+    const command = new Uint8Array(32);
+    command[0] = 0x37; // 功能码
+    command[1] = 0x39; // MT子码
+    command[2] = 0x31; // MT生效
+    command[3] = count;
+    command[4] = 0x7F;
+    const row = selectedMtKey.value.matrix[0];
+    const col = selectedMtKey.value.matrix[1];
+    command[5] = (row << 5) | col; // MT键坐标
+    command[6] = tier.value; // 层号
+    command[7] = mtKeys.value[0].rawValue
+    command[8] = mtKeys.value[1].rawValue;
+    command[9] = timeMT.value & 0xFF;
+    command[10] = (timeMT.value >> 8) & 0xFF;
+    await useUserstore.hidDevice.sendReport(0x0, command);
+    console.log("设置MT"+command);
+    const stateBytes = command.slice(5, 10)
+    const response = await waitForResponse();
+    if (response && response[0] === 0xAA && response[1] === 0x55) {
+      const keyCode = selectedMtKey.value.code;
+      mtStatus.value[keyCode] = count - 47;
+      countmt.value[count - 47] = stateBytes;
+      tierMT.value[keyCode] = tier.value;
+      ElMessage.success('MT设置成功');
+    } else {
+      throw new Error('设备响应异常');
+    }
+  } catch (error) {
+    ElMessage.error(`设置MT失败: ${error.message}`);
+  }
+};
+
+// 清除MT设置
+const clearMt = async () => {
+  if (!selectedMtKey.value) {
+    ElMessage.warning('请先选择一个MT按键');
+    return;
+  }
+  
+  try {
+    const row = selectedMtKey.value.matrix[0];
+    const col = selectedMtKey.value.matrix[1];
+    const keyCode = `key-${row}-${col}`;
+    if (mtStatus.value[keyCode] == undefined) {
+      ElMessage.warning('该按键并未设MT');
+      return;
+    }
+    
+    const command = new Uint8Array(32);
+    command[0] = 0x37; // 功能码
+    command[1] = 0x39; // MT子码
+    command[2] = 0x32; // MT清除
+    command[3] = mtStatus.value[keyCode] + 47;
+    command[4] = 0xFF;
+    command[5] = (row << 5) | col;
+    
+    command[6] = tier.value; // 层号
+    console.log("清除MT"+command);
+    await useUserstore.hidDevice.sendReport(0x0, command);
+    const response = await waitForResponse();
+    
+    if (response && response[0] === 0xAA && response[1] === 0x55) {
+      countmt.value[mtStatus.value[keyCode]] = undefined;
+      mtStatus.value[keyCode] = undefined;
+      
+      console.log("清除的是"+mtStatus.value[keyCode]);
+      
+      tierMT.value[keyCode] = undefined;
+      ElMessage.success('MT已清除');
+    } else {
+      throw new Error('设备响应异常');
+    }
+  } catch (error) {
+    ElMessage.error(`清除MT失败: ${error.message}`);
+  }
+};
+
+
+// 添加MT初始化函数
+const initMt = async () => {
+  let index = 10;
+  const command = new Uint8Array(32);
+  command[0] = 0x38; // 功能码
+  command[1] = 0x38; // 子码
+  command[2] = 0x35; // MT查询
+  await useUserstore.hidDevice.sendReport(0x0, command);
+  while(index > 0){
+    index--;
+    let response = await waitForResponse();
+    console.log("初始化MT"+response);
+    
+    if(response && response[2] === 0xfa){ break; }
+    if (response && response[0] === 0x28 && response[1] === 0x05 && response[4] === 0x7f) {
+      let count = response[3];
+      const rowCol = response[5]; // MT键坐标
+      const layer = response[6]; // 层号
+      const clickKeycode = response[7]; // 单击键值
+      const holdKeycode = response[8]; // 长按键值
+      const holdTime = (response[10] << 8) |  response[9]; // 长按时间
+      
+      const row = rowCol >> 5;
+      const col = rowCol & 0x1F;
+      const keyCode = `key-${row}-${col}`;
+      for (const row of keyboardLayout.value) {
+        for (const key of row) {
+          if (key.type === 'key' && key.matrix[0] === row && key.matrix[1] === col) {
+            selectedMtKey.value = {...key};
+            key.selected = true;
+            break;
+          }
+        }
+      }
+      const stateBytes = response.slice(5, 10)
+      countmt.value[count - 47] = stateBytes;
+      mtStatus.value[keyCode] = count - 47;
+      tierMT.value[keyCode] = layer;
+      timeMT.value = holdTime;
+      let clickKeyValue = '';
+      let holdKeyValue = '';
+      for (const row of displayKeyboardLayout.value) {
+        for (const key of row) {
+          if (key.type === 'key') {
+            if (key.rawValue === clickKeycode) {
+              clickKeyValue = key.value;
+            }
+            if (key.rawValue === holdKeycode) {
+              holdKeyValue = key.value;
+            }
+          }
+        }
+      }   
+      // 设置MT键
+      mtKeys.value = [
+        { 
+          value: clickKeyValue || `0x${clickKeycode.toString(16)}`,
+          rawValue: clickKeycode,
+          matrix: [row, col],
+          row: row,
+          col: col
+        },
+        { 
+          value: holdKeyValue || `0x${holdKeycode.toString(16)}`,
+          rawValue: holdKeycode,
+          matrix: [row, col],
+          row: row,
+          col: col
+        }
+      ];
+    }
+  }
+};
+
+
+
+// 添加TGL拖拽放置处理
+const onTglDrop = (e, index) => {
+  e.preventDefault();
+  if (activeTab.value !== 'tgl') return;
+  
+  try {
+    const keyData = JSON.parse(e.dataTransfer.getData('application/json'));
+    if (keyData.source === 'display-keyboard') {
+      tglKeys.value[index] = {
+        value: keyData.value,
+        rawValue: keyData.rawValue,
+        matrix: keyData.matrix,
+        row: keyData.matrix[0],
+        col: keyData.matrix[1]
+      };
+      e.target.classList.remove('drag-over');
+    }
+  } catch (error) {
+    console.error('拖拽数据处理错误:', error);
+  }
+};
+
+// 添加TGL拖拽事件处理
+const onTglDragEnter = (e, index) => {
+  e.preventDefault();
+  e.target.classList.add('drag-over');
+};
+
+const onTglDragLeave = (e, index) => {
+  e.preventDefault();
+  e.target.classList.remove('drag-over');
+};
+
+// 选择TGL键
+const selectTglKey = (index) => {
+  selectingTglKeyIndex.value = index;
+  ElMessage.info('请从下方键盘选择一个按键');
+};
+
+// 移除已选TGL键
+const removeTglKey = (index) => {
+  tglKeys.value[index] = null;
+};
+
+const assignKeyToTgl = (key) => {
+  if (selectingTglKeyIndex.value !== null && key.type === 'key') {
+    tglKeys.value[selectingTglKeyIndex.value] = {
+      value: key.value,
+      rawValue: key.rawValue,
+      matrix: key.matrix,
+      row: key.matrix[0],
+      col: key.matrix[1]
+    };
+    selectingTglKeyIndex.value = null;
+  }
+};
+
+const getAutoTglIndex = () => {
+  const status1 = counttgl.value[1];
+  const status2 = counttgl.value[2];
+  if (status1 == undefined) return 0x40;
+  if ( status2 == undefined) return 0x41;
+  return 0x41;
+};
+
+// 应用TGL设置
+const applyTgl = async () => {
+  if (!tglKeys.value[0]) {
+    ElMessage.warning('请选择一个按键');
+    return;
+  }
+  if (!selectedTglKey.value) {
+    ElMessage.warning('请先选择一个TGL按键');
+    return;
+  }
+  try {
+    let count = getAutoTglIndex();
+    const command = new Uint8Array(32);
+    command[0] = 0x37; // 功能码
+    command[1] = 0x3A; // TGL子码
+    command[2] = 0x31; // TGL生效
+    command[3] = count; // 固定值
+    command[4] = 0x7F;
+    const row = selectedTglKey.value.matrix[0];
+    const col = selectedTglKey.value.matrix[1];
+    command[5] = (row << 5) | col; // TGL键坐标
+    command[6] = tier.value; // 层号
+    command[7] = tglKeys.value[0].rawValue; // TGL绑定的键值
+    command[8] =  timeTGL.value & 0xFF;
+    command[9] =  (timeTGL.value >> 8) & 0xFF;
+    console.log("添加TGL"+command);
+    const stateBytes = command.slice(5, 9);
+    await useUserstore.hidDevice.sendReport(0x0, command);
+    const response = await waitForResponse();
+    
+    if (response && response[0] === 0xAA && response[1] === 0x55) {
+      const keyCode = selectedTglKey.value.code;
+      counttgl.value[count - 63] = stateBytes;
+      tglStatus.value[keyCode] = count - 63;
+      tierTGL.value[keyCode] = tier.value;
+      ElMessage.success('TGL设置成功');
+    } else {
+      throw new Error('设备响应异常');
+    }
+  } catch (error) {
+    ElMessage.error(`设置TGL失败: ${error.message}`);
+  }
+};
+
+// 清除TGL设置
+const clearTgl = async () => {
+  if (!selectedTglKey.value) {
+    ElMessage.warning('请先选择一个TGL按键');
+    return;
+  }
+  
+  try {
+    const row = selectedTglKey.value.matrix[0];
+    const col = selectedTglKey.value.matrix[1];
+    const keyCode = `key-${row}-${col}`;
+    if (tglStatus.value[keyCode] == undefined) {
+      ElMessage.warning('该按键并未设TGL');
+      return;
+    }
+    
+    const command = new Uint8Array(32);
+    command[0] = 0x37; // 功能码
+    command[1] = 0x3A; // TGL子码
+    command[2] = 0x32; // TGL清除
+    command[3] = dksStatus.value[keyCode] + 63; // 固定值
+    command[4] = 0xFF;
+    command[5] = (row << 5) | col;
+    command[6] = tier.value; // 层号
+    console.log("清除TGL"+command);
+    await useUserstore.hidDevice.sendReport(0x0, command);
+    const response = await waitForResponse();
+    
+    if (response && response[0] === 0xAA && response[1] === 0x55) {
+      counttgl.value[tglStatus.value[keyCode]] = undefined
+      tglStatus.value[keyCode] = undefined;
+      tierTGL.value[keyCode] = undefined;
+      ElMessage.success('TGL已清除');
+    } else {
+      throw new Error('设备响应异常');
+    }
+  } catch (error) {
+    ElMessage.error(`清除TGL失败: ${error.message}`);
+  }
+};
+
+// 添加TGL初始化函数
+const initTgl = async () => {
+  let index = 10;
+  const command = new Uint8Array(32);
+  command[0] = 0x38; // 功能码
+  command[1] = 0x38; // 子码
+  command[2] = 0x36; // TGL查询
+  await useUserstore.hidDevice.sendReport(0x0, command);
+  while(index > 0){
+    index--;
+    let response = await waitForResponse();
+    console.log("初始化TGL"+response);
+    if(response && response[2] === 0xfa){ break; }
+    if (response && response[0] === 0x28 && response[1] === 0x06 && response[4] === 0x7f) {
+      let count = response[3];
+      const rowCol = response[5]; // TGL键坐标
+      const layer = response[6]; // 层号
+      const tglKeycode = response[7]; // TGL绑定的键值
+      const holdTime = (response[9] << 8) | response[8]; // 长按时间
+      const row = rowCol >> 5;
+      const col = rowCol & 0x1F;
+      const keyCode = `key-${row}-${col}`;
+      // 设置选中的TGL键
+      for (const row of keyboardLayout.value) {
+        for (const key of row) {
+          if (key.type === 'key' && key.matrix[0] === row && key.matrix[1] === col) {
+            selectedTglKey.value = {...key};
+            key.selected = true;
+            break;
+          }
+        }
+      }
+      const stateBytes = response.slice(5, 9)
+      counttgl.value[count - 63] = stateBytes;
+      tglStatus.value[keyCode] = count - 63;
+      tierTGL.value[keyCode] = layer;
+      timeTGL.value = holdTime;
+      
+      let tglKeyValue = '';
+      
+      for (const row of displayKeyboardLayout.value) {
+        for (const key of row) {
+          if (key.type === 'key' && key.rawValue === tglKeycode) {
+            tglKeyValue = key.value;
+            break;
+          }
+        }
+      }
+      
+      // 设置TGL键
+      tglKeys.value = [
+        { 
+          value: tglKeyValue || `0x${tglKeycode.toString(16)}`,
+          rawValue: tglKeycode,
+          matrix: [row, col],
+          row: row,
+          col: col
+        }
+      ];
+    }
+  }
+};
 </script>
 
 <style scoped>
@@ -2761,10 +3443,10 @@ onUnmounted(() => {
 /* 添加DKS键盘样式 */
 .dks-keyboard-popup {
   width: 100%;
-  margin-top: -65px;
 }
 
 .dks-keyboard-popup .status {
+  height: 100%;
   position: relative;
   display: flex;
   flex-direction: column;
@@ -2780,19 +3462,16 @@ onUnmounted(() => {
   display: flex;
   top: 0;
   left: 0;
-  flex-direction: column;
   align-items: flex-start;
   padding: 10px 0px;
 }
 
 .dks-keyboard-popup .radio-group {
   display: flex;
-  flex-direction: column;
   gap: 12px;
 }
 
 .dks-keyboard-popup .keyboard-display {
-  padding-top: 60px;
   width: 100%;
   height: 100%;
 }
@@ -2981,7 +3660,6 @@ onUnmounted(() => {
   background-color: #16658a;
 }
 
-/* 键盘键选中状态 */
 .key.selected-for-left {
   background-color: #179bed !important;
   transform: scale(1.05);
@@ -2989,11 +3667,6 @@ onUnmounted(() => {
   z-index: 10;
 }
 
-/* 键盘键悬停效果 */
-.key:hover {
-  transform: scale(1.03);
-  box-shadow: 0 0 5px rgba(255, 255, 255, 0.5);
-}
 
 .vertical-matrix-container {
   position: relative;
@@ -3218,10 +3891,42 @@ onUnmounted(() => {
   }
 }
 
+.key-text2{
+  margin-top: 10px;
+  margin-left: 40px;
+  span{
+    font-size: 20px;
+  }
+}
+
 .key-pair {
   display: flex;
   align-items: center;
   gap: 15px;
+}
+
+.key-text-tgl{
+  margin-bottom: 10px;
+  margin-left: 100px;
+  span{
+    font-size: 20px;
+  }
+}
+
+.key-display-tgl{
+  margin-left: 90px;
+    width: 100px;
+  height: 50px;
+  background-color: #444;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  cursor: pointer;
+  transition: all 0.3s;
+  border: 2px solid #666;
+  font-size: 16px;
 }
 
 .key-display {
@@ -3247,6 +3952,23 @@ onUnmounted(() => {
 
 .key-display:hover {
   background-color: #555;
+}
+
+.selection3{
+  text-align: center;
+  display: flex;
+  margin-top: 20px;
+  span{
+    margin-top: 5px;
+    width: 150px;
+  }
+  p{
+    margin-top: 5px;
+    width: 150px;
+  }
+}
+.selection_text{
+  font-size: 10px;
 }
 
 .connector {
@@ -3290,8 +4012,8 @@ onUnmounted(() => {
   font-size: 20px;
 }
 
-/* 操作按钮样式 */
 .actions {
+  margin-top: 20px;
   display: flex;
   text-align: left;
   gap: 10px;

@@ -38,12 +38,13 @@
 <script setup>
 import CommonHeader from '@/components/CommonHeader.vue';
 import useUserStore from '@/stores/useUserStore'
-import { ref } from 'vue'
+import { ref , onMounted} from 'vue'
 import { ElMessage } from 'element-plus'
 import { JosnGet } from "@/api/josnget";
+import { useRouter } from 'vue-router';
 
+const router = useRouter();
 const useUserstore = useUserStore();
-// 设备状态相关
 const deviceStatus = ref('')
 const inputData = ref('fe 02')
 const receivedData = ref('')
@@ -51,13 +52,28 @@ const configData = ref(null)
 const MSG_LEN = 32
 const isConnected = ref(false);
 
+onMounted(async() => {
+  const devices = await navigator.hid.getDevices();
+    const bootloaderDevice = devices.find(device => 
+      device.vendorId === 0x1234 && device.productId === 0x5678
+    );
+    console.log(devices);
+    console.log("查找的数据是："+bootloaderDevice);
+    
+    if (bootloaderDevice) {
+      useUserstore.hidDevice = bootloaderDevice;
+      router.push('/'+'seting')
+      useUserstore.showFirmwareDialog = true
+    }
+});
+
 // 设备连接函数
 const connectDevice = async () => {
   try {
     isConnected.value = true;
     deviceStatus.value = "正在请求设备..."
     const devices = await navigator.hid.requestDevice({
-        filters: [{ usagePage: 65376, usage: 97 },{ usagePage: 0xda10, usage: 0x18 }]
+        filters: [{ usagePage: 65376, usage: 97 },{ usagePage: 0xda10, usage: 0x18 },{ vendorId: 0x1234, productId: 0x5679 }]
     })
     if (devices.length === 0) {
       deviceStatus.value = "未选择任何设备"

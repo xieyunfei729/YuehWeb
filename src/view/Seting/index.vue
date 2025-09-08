@@ -12,12 +12,13 @@
         <template #header>
           <div class="card-header">
             <i class="el-icon-headset"></i>
-            <span>基础设置</span>
+            <span>系统</span>
           </div>
         </template>
 
         <div class="setting-item">
-          <el-button type="success">恢复出厂设置</el-button>
+
+          <el-button type="success" @click="useUserstore.showFirmwareDialog = true" :disabled="useUserstore.isConnecting">更新固件</el-button>
         </div>
       </el-card>
 
@@ -78,26 +79,216 @@
     </div>
 
     <!-- 底部操作栏 -->
-    <div class="settings-footer">
+    <!-- <div class="settings-footer">
       <el-button type="primary" @click="saveSettings">
         <i class="el-icon-check"></i> 保存设置
       </el-button>
       <el-button @click="resetSettings">
         <i class="el-icon-refresh-left"></i> 恢复默认
       </el-button>
-    </div>
+    </div> -->
   </div>
+  <el-dialog v-model="useUserstore.showFirmwareDialog" title="固件更新" width="80vw" class="firmware-dialog"  style="margin-top: 10px; min-height: 91vh;">
+    <div class="steps-container">
+      <el-steps :active="currentStep" align-center>
+        <el-step title="选择固件" description="上传固件文件" />
+        <el-step title="设备准备" description="进入Bootloader模式" />
+        <el-step title="刷写中" description="正在更新固件" />
+        <el-step title="完成" description="刷写成功" />
+      </el-steps>
+    </div>
+
+    <el-divider />
+
+    <!-- 步骤1: 选择固件 -->
+    <div v-if="currentStep === 1" class="step-content">
+      <div class="upload-section">
+        <el-upload
+          class="firmware-upload"
+          drag
+          action=""
+          :auto-upload="false"
+          :on-change="handleFirmwareFileChange"
+          :show-file-list="false"
+          accept=".ykm"
+        >
+          <div class="upload-area">
+            <el-icon class="upload-icon"><upload-filled /></el-icon>
+            <div class="upload-text">
+              <p class="main-text">拖拽固件文件到此处</p>
+              <p class="sub-text">或 <em>点击选择文件</em></p>
+            </div>
+          </div>
+          <template #tip>
+            <div class="upload-tip">
+              <el-icon><info-filled /></el-icon>
+              仅支持 .ykm 格式的固件文件
+            </div>
+          </template>
+        </el-upload>
+      </div>
+
+      <div v-if="selectedFirmware" class="firmware-info-card">
+        <el-card shadow="never">
+          <template #header>
+            <div class="card-header">
+              <el-icon><document /></el-icon>
+              <span>固件信息</span>
+            </div>
+          </template>
+          <div class="info-content">
+            <div class="info-item">
+              <span class="label">文件名:</span>
+              <span class="value">{{ selectedFirmware.name }}</span>
+            </div>
+            <div class="info-item">
+              <span class="label">文件大小:</span>
+              <span class="value">{{ (selectedFirmware.size / 1024).toFixed(2) }} KB</span>
+            </div>
+            <div v-if="firmwareBuildDate" class="info-item">
+              <span class="label">构建日期:</span>
+              <span class="value">{{ firmwareBuildDate }}</span>
+            </div>
+            <div class="info-item" v-if="firmwareValidated">
+              <el-tag type="success" size="small">
+                <el-icon><success-filled /></el-icon>
+                固件验证通过
+              </el-tag>
+            </div>
+          </div>
+        </el-card>
+      </div>
+    </div>
+
+    <!-- 步骤2: 设备准备 -->
+    <div v-if="currentStep === 2" class="step-content">
+      <div class="device-prepare"  v-if="isBootloader">
+        <el-alert
+          title="设备准备中"
+          type="info"
+          :closable="false"
+          description="请确保设备已进入Bootloader模式，系统正在尝试连接设备..."
+        />
+        <div class="device-status">
+          <el-icon class="loading-icon"><loading /></el-icon>
+          <p>{{ deviceStatusMessage }}</p>
+        </div>
+      </div>
+      <div class="device-prepare"  v-else>
+        <el-alert
+          title="连接成功"
+          type="success"
+          :closable="false"
+          description="成功进入Bootloader模式"
+        />
+      </div>
+    </div>
+
+    <!-- 步骤3: 刷写中 -->
+    <div v-if="currentStep === 3" class="step-content">
+      <div class="flashing-progress">
+        <div class="progress-header">
+          <h4>刷写进度</h4>
+          <el-tag :type="flashStatus === 'success' ? 'success' : flashStatus === 'exception' ? 'danger' : 'primary'">
+            {{ flashStatus === 'success' ? '完成' : flashStatus === 'exception' ? '失败' : '进行中' }}
+          </el-tag>
+        </div>
+        
+        <el-progress 
+          :percentage="flashProgress" 
+          :status="flashStatus"
+          :stroke-width="16"
+          :text-inside="true"
+          striped
+          :striped-flow="flashingInProgress"
+        />
+        <div class="log-container">
+          <div class="log-header">
+            <span>操作日志</span>
+            <el-button size="small" @click="clearLog" :icon="Delete">清空</el-button>
+          </div>
+          <div class="log-content">
+            <pre>{{ flashLog }}</pre>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 步骤4: 完成 -->
+    <div v-if="currentStep === 4" class="step-content">
+      <div class="completion-section">
+        <el-result
+          icon="success"
+          title="固件刷写成功"
+          sub-title="设备将在几秒后重启，请勿断开连接"
+        >
+          <template #extra>
+            <el-button type="primary" @click="useUserstore.showFirmwareDialog = false">完成</el-button>
+          </template>
+        </el-result>
+      </div>
+    </div>
+
+    <el-divider />
+
+    <!-- 底部按钮 -->
+    <div class="dialog-footer">
+      <el-button 
+        v-if="currentStep > 1" 
+        @click="previousStep"
+        :disabled="flashingInProgress"
+      >
+        <el-icon><arrow-left /></el-icon>
+        上一步
+      </el-button>
+      
+      <el-button 
+        v-if="currentStep === 1 && selectedFirmware" 
+        type="primary" 
+        @click="setBootloader"
+        :loading="stepLoading"
+      >
+        下一步
+        <el-icon><arrow-right /></el-icon>
+      </el-button>
+      
+      <el-button 
+        v-if="currentStep === 2" 
+        type="primary" 
+        @click="startFlashing"
+        :loading="flashingInProgress"
+        :disabled="isBootloader"
+      >
+        下一步
+      </el-button>
+      
+      <el-button 
+        v-if="currentStep === 3 && flashStatus === 'exception'" 
+        type="danger" 
+        @click="retryFlashing"
+      >
+        <el-icon><refresh /></el-icon>
+        重试
+      </el-button>
+      
+      <el-button 
+        @click="useUserstore.showFirmwareDialog = false"
+        :disabled="flashingInProgress && flashStatus !== 'exception'"
+      >
+        取消
+      </el-button>
+    </div>
+</el-dialog>
 </template>
 
 <script setup>
-import { ref, computed } from 'vue'
+import { ref, computed, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useKeyboardStore } from '@/stores/keyboardStore'
 import { JosnGet } from "@/api/josnget";
 import useUserStore from '@/stores/useUserStore'
 
 const useUserstore = useUserStore();
-
 const keyboard = useKeyboardStore()
 const isConnected = ref(false);
 // 设备状态相关
@@ -107,6 +298,298 @@ const MSG_LEN = 32
 const inputData = ref('')
 const receivedData = ref('')
 
+// 固件更新相关状态
+const selectedFirmware = ref(null)
+const firmwareBuildDate = ref('')
+const flashProgress = ref(0)
+const flashStatus = ref('')
+const flashLog = ref('')
+const flashingInProgress = ref(false)
+const currentStep = ref(1)
+const stepLoading = ref(false)
+const firmwareValidated = ref(false)
+const isBootloader = ref(true)
+const deviceStatusMessage = ref('等待设备连接...')
+
+const nextStep = () => {
+  if (currentStep.value < 4) {
+    currentStep.value++
+  }
+}
+
+const previousStep = () => {
+  if (currentStep.value > 1) {
+    currentStep.value--
+  }
+}
+
+const clearLog = () => {
+  flashLog.value = ''
+}
+
+const retryFlashing = () => {
+  currentStep.value = 2
+  startFlashing()
+}
+
+const handleDialogClose = () => {
+  currentStep.value = 1
+  selectedFirmware.value = null
+  firmwareBuildDate.value = ''
+  flashProgress.value = 0
+  flashStatus.value = ''
+  flashLog.value = ''
+  flashingInProgress.value = false
+  stepLoading.value = false
+  firmwareValidated.value = false
+  isBootloader.value = true
+  deviceStatusMessage.value = '等待设备连接...'
+  deviceStatus.value = ''
+}
+
+watch(useUserstore.showFirmwareDialog, (newVal) => {
+  if (!newVal) {
+    handleDialogClose()
+  }
+})
+
+// 处理固件文件选择
+const handleFirmwareFileChange = (file) => {
+  selectedFirmware.value = file.raw
+  firmwareBuildDate.value = ''
+  flashLog.value = ''
+  firmwareValidated.value = false
+  const reader = new FileReader()
+  reader.onload = (e) => {
+    try {
+      const firmwareData = new Uint8Array(e.target.result)
+      if (validateFirmware(firmwareData)) {
+        firmwareValidated.value = true
+        addLog('固件验证通过，可以开始刷写')
+      }
+    } catch (error) {
+      ElMessage.error('文件读取失败: ' + error.message)
+    }
+  }
+  reader.readAsArrayBuffer(file.raw)
+}
+
+// 验证固件文件
+const validateFirmware = async (firmwareData) => {
+  // 检查文件头签名
+  const signature = String.fromCharCode(...firmwareData.slice(0, 8))
+  if (signature !== "VIALFW00" && signature !== "VIALFW01") {
+    ElMessage.error('无效的固件签名')
+    return false
+  }
+
+  // 提取构建时间戳
+  const timestampData = firmwareData.slice(16, 24)
+  let timestamp = 0
+  for (let i = 0; i < 8; i++) {
+    timestamp += timestampData[i] * Math.pow(256, i)
+  }
+  
+  const buildDate = new Date(timestamp * 1000)
+  firmwareBuildDate.value = buildDate.toUTCString()
+  addLog(`固件构建日期: ${firmwareBuildDate.value}`)
+  const expectedHash = firmwareData.slice(32, 64)
+  const payload = firmwareData.slice(64)
+  const actualHash = await crypto.subtle.digest('SHA-256', payload)
+  const actualHashArray = new Uint8Array(actualHash)
+  let hashesMatch = true
+  for (let i = 0; i < 32; i++) {
+    if (expectedHash[i] !== actualHashArray[i]) {
+      hashesMatch = false
+      break
+    }
+  }
+  if (!hashesMatch) {
+    ElMessage.error('固件完整性校验失败')
+    return false
+  }
+  addLog('固件验证通过')
+  return true
+}
+
+// 添加日志
+const addLog = (message) => {
+  const timestamp = new Date().toLocaleTimeString()
+  flashLog.value += `[${timestamp}] ${message}\n`
+}
+
+const setBootloader = async () => {
+  currentStep.value++
+  const command = new Uint8Array(32);
+  command[0] = 0x39;
+  if(useUserstore.hidDevice && useUserstore.hidDevice.opened){
+      await useUserstore.hidDevice.sendReport(0x0, command);
+  }
+  
+  let index = ref(1);
+  while(index.value < 100){
+    console.log("第"+index.value+"次");
+    index.value++
+    await new Promise(resolve => setTimeout(resolve, 200));
+    const devices = await navigator.hid.getDevices();
+    console.log(devices);
+    
+    const bootloaderDevice = devices.find(device => 
+      device.vendorId === 0x1234 && device.productId === 0x5678
+    );
+    if (bootloaderDevice) {
+      useUserstore.hidDevice = bootloaderDevice;
+      isBootloader.value = false
+      break;
+    }
+  }
+}
+
+// 开始刷写固件
+const startFlashing = async () => {
+  currentStep.value = 3
+  flashingInProgress.value = true
+  flashProgress.value = 0
+  flashStatus.value = ''
+  flashLog.value = ''
+  
+  try {
+    const reader = new FileReader()
+    reader.onload = async (e) => {
+      const firmwareData = new Uint8Array(e.target.result)
+      await flashFirmware(firmwareData)
+    }
+    reader.readAsArrayBuffer(selectedFirmware.value)
+  } catch (error) {
+    addLog(`错误: ${error.message}`)
+    flashStatus.value = 'exception'
+    flashingInProgress.value = false
+  }
+}
+
+// 刷写固件
+const flashFirmware = async (firmwareData) => {
+  await sleep1Seconds();
+  if(!useUserstore.hidDevice.opened){
+    await useUserstore.hidDevice.open()
+  }
+
+  const versionCmd = new Uint8Array(64)
+  versionCmd.set([0x56, 0x43, 0x00]) // "VC\x00"
+  await sendHidReportWithRetry(versionCmd)
+  const versionResponse = await waitForHidResponse(1000)
+  const bootloaderVersion = versionResponse[0]
+  addLog(`Bootloader版本: ${bootloaderVersion}`)
+  
+  if (bootloaderVersion !== 0 && bootloaderVersion !== 1) {
+    throw new Error('不支持的Bootloader版本')
+  }
+  
+  // 获取设备UID
+  const uidCmd = new Uint8Array(64)
+  uidCmd.set([0x56, 0x43, 0x01]) // "VC\x01"
+  await sendHidReportWithRetry(uidCmd)
+  
+  const uidResponse = await waitForHidResponse(1000)
+  const deviceUid = uidResponse.slice(0, 8)
+  const firmwareUid = firmwareData.slice(8, 16)
+  
+  addLog(`设备UID: ${arrayToHexString(deviceUid)}`)
+  addLog(`固件UID: ${arrayToHexString(firmwareUid)}`)
+  
+  // 检查UID是否匹配
+  let uidsMatch = true
+  for (let i = 0; i < 8; i++) {
+    if (deviceUid[i] !== firmwareUid[i]) {
+      uidsMatch = false
+      break
+    }
+  }
+  
+  if (!uidsMatch) {
+    throw new Error('固件与设备不匹配')
+  }
+  
+  // 开始刷写
+  addLog('开始刷写固件...')
+  const payload = firmwareData.slice(64)
+  const chunkSize = 64
+  const totalChunks = Math.ceil(payload.length / chunkSize)
+  
+  const flashStartCmd = new Uint8Array(64)
+  flashStartCmd.set([0x56, 0x43, 0x02]) // "VC\x02"
+  // 添加长度信息 (小端序)
+  flashStartCmd[3] = totalChunks & 0xFF
+  flashStartCmd[4] = (totalChunks >> 8) & 0xFF
+  
+  await sendHidReportWithRetry(flashStartCmd)
+  
+  // 发送固件数据
+  for (let i = 0; i < totalChunks; i++) {
+    const chunk = new Uint8Array(64)
+    const start = i * chunkSize
+    const end = Math.min(start + chunkSize, payload.length)
+    chunk.set(payload.slice(start, end))
+    
+    await sendHidReportWithRetry(chunk)
+    
+    // 更新进度
+    flashProgress.value = Math.floor((i + 1) / totalChunks * 100)
+    addLog(`刷写进度: ${flashProgress.value}%`)
+  }
+  addLog('重启设备...')
+  const rebootCmd = new Uint8Array(64)
+  rebootCmd.set([0x56, 0x43, 0x03]) // "VC\x03"
+  await sendHidReportWithRetry(rebootCmd)
+  
+  addLog('刷写完成!')
+  currentStep.value = 4
+  flashStatus.value = 'success'
+  ElMessage.success('固件刷写成功')
+  setTimeout(() => {
+    useUserstore.showFirmwareDialog = false
+    flashingInProgress.value = false
+  }, 5000)
+  // useUserstore.hidDevice = undefined;
+  useUserstore.isConnecting = true;
+  // await connectDevice();
+}
+
+// 带重试的HID报告发送
+const sendHidReportWithRetry = async (data, retries = 200) => {
+  if (data.length !== 64) {
+    throw new Error('无效的数据长度')
+  }
+  for (let i = 0; i < retries; i++) {
+      await useUserstore.hidDevice.sendReport(0x0, data)
+      return true
+  }
+  return false
+}
+
+// 等待HID响应
+const waitForHidResponse = (timeout) => {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      reject(new Error('设备响应超时'))
+    }, timeout)
+    
+    const handler = (event) => {
+      clearTimeout(timer)
+      useUserstore.hidDevice.removeEventListener('inputreport', handler)
+      resolve(new Uint8Array(event.data.buffer))
+    }
+    
+    useUserstore.hidDevice.addEventListener('inputreport', handler)
+  })
+}
+
+// 将数组转换为十六进制字符串
+const arrayToHexString = (array) => {
+  return Array.from(array)
+    .map(byte => byte.toString(16).padStart(2, '0'))
+    .join(' ')
+}
 
 // 设备连接函数
 const connectDevice = async () => {
@@ -114,7 +597,7 @@ const connectDevice = async () => {
     isConnected.value = true;
     deviceStatus.value = "正在请求设备..."
     const devices = await navigator.hid.requestDevice({
-        filters: [{ usagePage: 65376, usage: 97 },{ usagePage: 0xda10, usage: 0x18 }]
+        filters: [{ usagePage: 0xff60, usage: 0x61 },{ usagePage: 0xda10, usage: 0x18 }]
     })
     if (devices.length === 0) {
       deviceStatus.value = "未选择任何设备"
@@ -386,6 +869,7 @@ function sleep1Seconds() {
 }
 
 .card-header {
+  height: 15px;
   display: flex;
   align-items: center;
   font-weight: bold;
@@ -415,7 +899,6 @@ function sleep1Seconds() {
   justify-content: center;
   gap: 20px;
   padding-top: 20px;
-  border-top: 1px solid #e4e7ed;
 }
 
 .el-select {
@@ -449,5 +932,249 @@ function sleep1Seconds() {
     margin-right: 0;
     margin-bottom: 10px;
   }
+}
+
+.firmware-dialog {
+  .el-dialog__header {
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    margin: 0;
+    
+    
+    .el-dialog__title {
+      color: white;
+      font-weight: 600;
+    }
+    
+    .el-dialog__headerbtn {
+      top: 20px;
+      
+      .el-dialog__close {
+        color: white;
+      }
+    }
+  }
+  
+  .el-dialog__body {
+    padding: 20px;
+    max-height: 70vh;
+    overflow-y: auto;
+  }
+}
+
+.steps-container {
+  margin-bottom: 20px;
+  
+  
+  .el-step__title {
+    &.is-process {
+      color: #667eea;
+      font-weight: 500;
+    }
+  }
+}
+
+.step-content {
+  min-height: 300px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.upload-section {
+  display: flex;
+  justify-content: center;
+  margin: 10px 0;
+}
+
+.firmware-upload {
+  width: 100%;
+  .el-upload-dragger {
+    padding: 10px 20px;
+    border-radius: 12px;
+    transition: all 0.3s ease;
+  }
+}
+
+.upload-area {
+  text-align: center;
+  
+  .upload-icon {
+    font-size: 48px;
+    color: #667eea;
+    margin-bottom: 16px;
+  }
+  
+  .upload-text {
+    .main-text {
+      font-size: 16px;
+      font-weight: 500;
+      margin: 0 0 8px 0;
+      color: #303133;
+    }
+    
+    .sub-text {
+      font-size: 14px;
+      color: #606266;
+      margin: 0;
+      
+      em {
+        color: #667eea;
+        font-style: normal;
+      }
+    }
+  }
+}
+
+.upload-tip {
+  text-align: center;
+  margin-top: 5px;
+  color: #909399;
+  font-size: 12px;
+  .el-icon {
+    margin-right: 4px;
+  }
+}
+
+.firmware-info-card {
+  margin-top: -30px;
+  .card-header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    
+    .el-icon {
+      color: #667eea;
+    }
+    
+    span {
+      font-weight: 500;
+    }
+  }
+  
+  .info-content {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  
+  .info-item {
+    height: 15px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    
+    .label {
+      font-weight: 500;
+      color: #606266;
+    }
+    
+    .value {
+      color: #303133;
+    }
+  }
+}
+
+.device-prepare {
+  text-align: center;
+  padding: 40px 0;
+  
+  .device-status {
+    margin-top: 20px;
+    
+
+    
+    p {
+      margin-top: 12px;
+      color: #606266;
+    }
+  }
+}
+
+.flashing-progress {
+  .progress-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 16px;
+  }
+  
+  .progress-details {
+    display: flex;
+    justify-content: space-between;
+    margin-top: 8px;
+    font-size: 12px;
+    color: #909399;
+  }
+}
+
+.log-container {
+  margin-top: 20px;
+  border-radius: 8px;
+  overflow: hidden;
+  
+  .log-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 12px 16px;
+    background-color: #f5f7fa;
+    
+    span {
+      font-weight: 500;
+    }
+  }
+  
+  .log-content {
+    max-height: 200px;
+    overflow-y: auto;
+    padding: 12px 16px;
+    background-color: #1e1e1e;
+    
+    pre {
+      margin: 0;
+      color: #d4d4d4;
+      font-family: 'Monaco', 'Menlo', 'Ubuntu Mono', monospace;
+      font-size: 12px;
+      line-height: 1.5;
+      white-space: pre-wrap;
+    }
+  }
+}
+
+.completion-section {
+  padding: 40px 0;
+  text-align: center;
+}
+
+.dialog-footer {
+  margin-top: -20px;
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+}
+
+@keyframes rotating {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* 响应式设计 */
+@media (max-width: 768px) {
+  .firmware-dialog {
+    width: 95vw !important;
+    margin: 20px auto;
+  }
+  
+  .steps-container {
+    .el-steps {
+      flex-direction: column;
+      gap: 16px;
+    }
+  }
+  
 }
 </style>

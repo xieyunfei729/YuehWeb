@@ -20,7 +20,8 @@ const useUserStore = defineStore('User',{
     adParams: {},
     axisInfo: {},
     isConnecting: true,
-    keyboard: ""
+    keyboard: "",
+    showFirmwareDialog: false,
   }),
   actions:{
     reset() {

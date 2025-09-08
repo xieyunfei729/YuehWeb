@@ -80,7 +80,7 @@
                 class="delay-input" 
                 v-model.number="step.delay" 
                 min="1" 
-                max="10"
+                max="100000"
                 placeholder="毫秒"
                 @input="validateDelay(step)"
               >
@@ -331,8 +331,6 @@ const closeKeyboardPopup = () => {
 };
 
 const toggleKeySelection = (key) => {
-  console.log(key.rawValue);//键码
-  
   if (key.type !== 'key') return;
   
   const keyStr = key.matrix.join(',');
@@ -391,8 +389,8 @@ const validateDelay = (step) => {
   if (step.type === 'delay') {
     if (step.delay < 1) {
       step.delay = 1;
-    } else if (step.delay > 10) {
-      step.delay = 10;
+    } else if (step.delay > 100000) {
+      step.delay = 100000;
     }
   }
 };
@@ -550,24 +548,21 @@ const saveMacro = async () => {
 
 const convertStepsToBytes = (steps) => {
   const bytes = [];
-  
   steps.forEach(step => {
     const action = actionToTag[step.type];
-    
     if (step.type === 'delay') {
-      // 延时: 5字节 (标记0x01 + 动作类型 + 3字节延时值)
       bytes.push(0x01);
       bytes.push(action);
-      
-      // 延时值转换为特殊格式
       const delay = step.delay;
       const data1 = (delay % 255) + 1;
       const data2 = Math.floor(delay / 255) + 1;
       
       bytes.push(data1);
       bytes.push(data2);
+      console.log("延时");
+      console.log("data1: "+data1);
+      console.log("data2: "+data2);
     } else {
-      // 按键动作: 每个按键单独处理
       step.keys.forEach(keyName => {
         bytes.push(0x01);
         let keycode = 0;
@@ -585,9 +580,9 @@ const convertStepsToBytes = (steps) => {
       });
     }
   });
-  
-  // 添加宏结束标记
   bytes.push(0x00);
+  console.log("发送键盘数据"+new Uint8Array(bytes));
+  
   return new Uint8Array(bytes);
 };
 
@@ -621,19 +616,13 @@ const parseBytesToSteps = (bytes) => {
         key => actionToTag[key] === actionByte
       ) || 'press';
     }
-    
-    // 处理延时
     if (actionType === 'delay') {
       if (i + 3 >= bytes.length) {
         console.warn("剩余字节不足以解析延时动作");
         break;
       }
-      
-      // 读取2字节延时值 (特殊格式)
       const data1 = bytes[i + 2];
       const data2 = bytes[i + 3];
-      
-      // 还原延时值
       const delayValue = data1 - 1 + (data2 - 1) * 255;
       
       steps.push({
@@ -651,16 +640,10 @@ const parseBytesToSteps = (bytes) => {
         console.warn("剩余字节不足以解析按键动作");
         break;
       }
-      
-      // 读取键码
       const keycode = bytes[i + 2];
-      
-      // 查找已有的相同类型步骤
       let step = steps.find(
         s => s.type === actionType && s.keys && !s.delay
       );
-      
-      // 如果没有找到或步骤类型不同，创建新步骤
       if (!step) {
         step = {
           id: Date.now() + i,
@@ -675,11 +658,9 @@ const parseBytesToSteps = (bytes) => {
       if (keyName !== '?') {
         step.keys.push(keyName);
       }
-      i += 3; // 前进3个字节 (01 + 动作类型 + 键码)
+      i += 3;
     }
   }
-  
-  console.log("解析出的步骤:", steps);
   return steps;
 };
 
@@ -758,8 +739,6 @@ const loadMacro = async () => {
       
       await useUserstore.hidDevice.sendReport(0x0, command);
       const response = await waitForDeviceResponse(2000);
-      console.log("响应数据:", Array.from(response).join(','));
-      
       if (!response || response.length < 4 || 
           response[0] !== GET_MACRO_CMD || 
           response[1] !== command[1] || 
@@ -801,14 +780,11 @@ const loadMacro = async () => {
       
       // 解析当前宏
       if (macroBytes.length > 0) {
-        console.log(`解析宏 ${currentMacroIndex + 1} 数据:`, Array.from(macroBytes).join(','));
         const steps = parseBytesToSteps(new Uint8Array(macroBytes));
         macros[currentMacroIndex].steps = steps;
-        console.log(`宏 ${currentMacroIndex + 1} 步骤:`, steps);
       } else {
         // 空宏
         macros[currentMacroIndex].steps = [];
-        console.log(`宏 ${currentMacroIndex + 1} 为空`);
       }
       
       currentMacroIndex++;

@@ -207,6 +207,23 @@ const keycodeLabels = {
     "BL_OFF": "BL Off",
     "BL_INC": "BL +",
     "BL_DEC": "BL -",
+
+    "KC_MS_U": "Cursor\nUp",
+    "KC_MS_D": "Cursor\nDown",
+    "KC_MS_L": "Cursor\nLeft",
+    "KC_MS_R": "Cursor\nRight",
+    "KC_BTN1": "Button\nLeft",
+    "KC_BTN2": "Button\nRight",
+    "KC_BTN3": "Button\nMiddle",
+    "KC_BTN4": "Button\nSide1", 
+    "KC_BTN5": "Button\nSide2", 
+    "KC_WH_U": "Wheel\nUp",
+    "KC_WH_D": "Wheel\nDown",
+    "KC_WH_L": "Wheel\nLeft",
+    "KC_WH_R": "Wheel\nRight",
+    "KC_ACL0": "DPI\n0",
+    "KC_ACL1": "DPI\n1",
+    "KC_ACL2": "DPI\n2",
     
     // 默认标签
     "DEFAULT": "??"
