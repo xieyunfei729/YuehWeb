@@ -62,30 +62,33 @@
                 </div>
               </template>
 
-              <template v-else-if="activeTab === 'dks'">
-                <div  class="calibration-params">
+              <template v-else-if="activeTab === 'dks'" >
+                <div  class="calibration-params" @click.stop="handleDksKeyClick(key)">
                   <div class="key-value">{{ key.values[tier] }}</div>
                   <div v-if="dksStatus[key.code] === 1 && tierDKS[key.code] == tier " class="dks-indicator">DKS1</div>
                   <div v-if="dksStatus[key.code] === 2 && tierDKS[key.code] == tier " class="dks-indicator">DKS2</div>
                 </div>
               </template>
 
-              <template v-else-if="activeTab === 'socd'">
-                <div  class="calibration-params">
-                  <div class="key-value">{{ key.values[tier] }}</div>
-                  <div v-if="socdStatus[key.code] === 1 && tierSOCD[key.code] == tier" class="dks-indicator">SOCD1</div>
-                  <div v-if="socdStatus[key.code] === 2 && tierSOCD[key.code] == tier" class="dks-indicator">SOCD2</div>
-                </div>
+              <template v-else-if="activeTab === 'socd'" >
+                  <div class="calibration-params" @click.stop="handleSocdKeyClick(key)">
+                      <div class="key-value">{{ key.values[tier] }}</div>
+                      <!-- 修改这里：添加高亮判断 -->
+                      <div v-if="socdStatus[key.code] === 1 && tierSOCD[key.code] == tier" 
+                          :class="['dks-indicator', { highlighted: isSocdKeyHighlighted(key) }]">SOCD1</div>
+                      <div v-if="socdStatus[key.code] === 2 && tierSOCD[key.code] == tier" 
+                          :class="['dks-indicator', { highlighted: isSocdKeyHighlighted(key) }]">SOCD2</div>
+                  </div>
               </template>
               <template v-else-if="activeTab === 'mt'">
-                <div  class="calibration-params">
+                <div  class="calibration-params" @click.stop="handleMtKeyClick(key)">
                   <div class="key-value">{{ key.values[tier] }}</div>
                   <div v-if="mtStatus[key.code] === 1 && tierMT[key.code] == tier" class="dks-indicator">MT1</div>
                   <div v-if="mtStatus[key.code] === 2 && tierMT[key.code] == tier" class="dks-indicator">MT2</div>
                 </div>
               </template>
-              <template v-else-if="activeTab === 'tgl'">
-                <div class="calibration-params">
+              <template v-else-if="activeTab === 'tgl'" >
+                <div class="calibration-params" @click.stop="handleTglKeyClick(key)">
                   <div class="key-value">{{ key.values[tier] }}</div>
                   <div v-if="tglStatus[key.code] === 1 && tierTGL[key.code] == tier" class="dks-indicator">TGL1</div>
                   <div v-if="tglStatus[key.code] === 2 && tierTGL[key.code] == tier" class="dks-indicator">TGL2</div>
@@ -178,15 +181,18 @@
                 </pre>
                 <div class="selection2">
                   <img src="@/assets/img/image.png" alt=""/>
-                  <label>触发键程: {{ triggerDistance }}</label>
-                  <el-slider 
-                    v-model="triggerDistance" 
-                    vertical 
-                    height="120px"
-                    :min="currentMin" 
-                    :max="currentMax" 
-                    :step="0.05"
-                  />
+                  <label>触发键程: {{ -triggerDistance }}</label>
+                  <div class="your-slider-container"> 
+                    <el-slider 
+                      v-model=triggerDistance
+                      vertical 
+                      :show-tooltip="false"
+                      height="120px"
+                      :min="-maxtriggerDistance" 
+                      :max="-0.1" 
+                      :step="0.05"
+                    />
+                  </div>
                 </div>
               </div>
               <div class="selection1">
@@ -196,6 +202,7 @@
                   v-model="pressSensitivity" 
                   :min="0.01" 
                   :max="1" 
+                  :show-tooltip="false"
                   :step="0.01"
                   :disabled="!enableRT"
                 />
@@ -205,6 +212,7 @@
                   :min="0.01" 
                   :max="1" 
                   :step="0.01"
+                  :show-tooltip="false"
                   :disabled="!enableRT"
                 />
               </div>
@@ -222,13 +230,14 @@
                   <el-slider 
                     v-model="deadZoneBottom" 
                     vertical 
-                    height="120px" 
+                    height="120px"
+                    :show-tooltip="false" 
                     :min="0" 
                     :max="1" 
                     :step="0.01"
                     :disabled="!enableRT"
                   />
-                  <label>顶部死区: {{ deadZoneBottom }}</label>
+                  <label>底部死区: {{ deadZoneBottom }}</label>
                 </div>
               </div>
             </div>
@@ -623,10 +632,12 @@ const isCalibrating = ref(false);
 
 // 添加新的响应式变量
 const triggerDistance = ref(0.1); // 设置触发键程
+const maxtriggerDistance = ref(3.1);
 const pressSensitivity = ref(0.01); // 按下灵敏度
 const returnSensitivity = ref(0.01); // 抬起灵敏度
 const deadZoneBottom = ref(0.1); // 顶部死区
 const currentKey = ref(null); // 当前选中的按键
+const changenumber =  ref(false);
 
 // 添加DKS相关的响应式变量
 const currentDisplayLayout = ref('main');
@@ -709,10 +720,12 @@ const tabs = [
   { id: 'mt', label: 'MT' },
   { id: 'tgl', label: 'TGL' }
 ];
-const activeTab = ref('performance');
+const activeTab = ref('switch');
 const axisTypes = ref([
-  { id: 17, name: '佳达隆瓷玉轴', color: '#00FF00' ,max : 3.3},
-  { id: 33, name: 'V轴', color: '#FFFF00' ,max: 3.3},
+  { id: 16, name: '佳达隆瓷白轴', color: '#FFFFFF' ,max : 3.3},
+  { id: 17, name: '佳达隆瓷玉轴', color: '#00FF00' ,max : 3.2},
+  { id: 32, name: 'V2轴', color: '#00FFFF' ,max : 3.1},
+  { id: 33, name: 'V3轴', color: '#FFFF00' ,max: 3.3},
 ]);
 
 const maxRowWidth = computed(() => {
@@ -722,23 +735,6 @@ const maxRowWidth = computed(() => {
     if (rowWidth > max) max = rowWidth;
   });
   return max + 15;
-});
-
-const currentMax = computed(() => {
-  if (!currentKey.value) return 3.3;
-  const keyCode = currentKey.value.code;
-  const adParam = adParams.value[keyCode];
-  if (!adParam) return 3.3;
-  const axis = axisTypes.value.find(a => a.id === adParam.zhouti_type);
-  return axis ? axis.max : 3.3;
-});
-
-const currentMin = computed(() => {
-  if (!currentKey.value) return 0.1;
-  const keyCode = currentKey.value.code;
-  const adParam = adParams.value[keyCode];
-  if (!adParam) return 0.1;
-  return adParam.rtmode === 1 ? 0 : 0.1;
 });
 
 watch(() => useUserstore.keyboard, (newVal) => {
@@ -771,9 +767,9 @@ watch(tier, () => {
   updateKeyValues();
 });
 
-// 监听滚动条变化
-watch([triggerDistance, pressSensitivity, returnSensitivity, deadZoneBottom], () => {
-    if (isSettingFromKey.value) {
+const changeinit = () => {
+  if(changenumber.value)return;
+  if (isSettingFromKey.value) {
     isSettingFromKey.value = false;
     return;
   }
@@ -789,10 +785,13 @@ watch([triggerDistance, pressSensitivity, returnSensitivity, deadZoneBottom], ()
     const keyCode = key.code;
     const adParam = adParams.value[keyCode];
     if (adParam) {
-      if (adParam.rtmode === 0) {
-        adParam.norm_press_distance = triggerDistance.value;
-      } else if (adParam.rtmode === 1) {
-        adParam.norm_press_distance = triggerDistance.value;
+      const selectedAxisObj = axisTypes.value.find(axis => axis.color === key.color);
+      if(selectedAxisObj.max >= -triggerDistance.value){
+        adParam.norm_press_distance = -triggerDistance.value;
+      }else {
+        adParam.norm_press_distance = selectedAxisObj.max
+      }
+      if (adParam.rtmode === 1) {
         adParam.SEN_PRESS = pressSensitivity.value;
         adParam.SEN_RETURN = returnSensitivity.value;
         adParam.dead_zone_bottom = deadZoneBottom.value;
@@ -800,10 +799,16 @@ watch([triggerDistance, pressSensitivity, returnSensitivity, deadZoneBottom], ()
       useUserstore.updateAdParam(keyCode, adParam);
     }
   });
+};
+
+// 监听滚动条变化
+watch([triggerDistance, pressSensitivity, returnSensitivity, deadZoneBottom], () => {
+  changeinit();
 });
 
 // 监听RT模式开关
 watch(enableRT, (newVal) => {
+  if(changenumber.value)return;
   if (isSettingFromKey.value) {
     isSettingFromKey.value = false;
     return;
@@ -822,12 +827,8 @@ watch(enableRT, (newVal) => {
     if (adParam) {
       adParam.rtmode = newVal ? 1 : 0;
       if (newVal) {
-        adParam.norm_press_distance = triggerDistance.value;
         adParam.SEN_PRESS = pressSensitivity.value;
         adParam.SEN_RETURN = returnSensitivity.value;
-        adParam.dead_zone_bottom = deadZoneBottom.value;
-      } else {
-        adParam.norm_press_distance = triggerDistance.value;
         adParam.dead_zone_bottom = deadZoneBottom.value;
       }
       useUserstore.updateAdParam(keyCode, adParam);
@@ -858,12 +859,8 @@ const handleRTModeChange = (newVal) => {
     if (adParam) {
       adParam.rtmode = newVal ? 1 : 0;
       if (newVal) {
-        adParam.norm_press_distance = triggerDistance.value;
         adParam.SEN_PRESS = pressSensitivity.value;
         adParam.SEN_RETURN = returnSensitivity.value;
-        adParam.dead_zone_bottom = deadZoneBottom.value;
-      } else {
-        adParam.norm_press_distance = triggerDistance.value;
         adParam.dead_zone_bottom = deadZoneBottom.value;
       }
       useUserstore.updateAdParam(keyCode, adParam);
@@ -896,7 +893,7 @@ const changeactiveTab = (tab) => {
     });
   }
   if (tab === 'dks') {
-    fetchDKSData();
+    initDks();
     selectedDksKey.value = null;
     clearAll();
   }
@@ -1141,10 +1138,21 @@ const waitForDeviceResponse = (timeout) => {
 };
 
 // 选择WASD按键
-const selectWASD = () => {
+const selectWASD = async() => {
+  changenumber.value = true;
   deselectAll();
   keyboardLayout.value.forEach(row => {
     row.forEach(key => {
+      
+      if(key.values[tier.value] === 'D'){
+        enableRT.value = adParams.value[key.code].rtmode === 1;
+        triggerDistance.value = -adParams.value[key.code].norm_press_distance;
+        if (adParams.value[key.code].rtmode === 1) {
+          pressSensitivity.value = adParams.value[key.code].SEN_PRESS;
+          returnSensitivity.value = adParams.value[key.code].SEN_RETURN;
+          deadZoneBottom.value = adParams.value[key.code].dead_zone_bottom;
+        }
+      }
       if (key.type === 'key' && key.values && key.values[tier.value]) {
         const label = key.values[tier.value].toUpperCase(); // 转为大写比较
         if (['W', 'A', 'S', 'D'].includes(label)) {
@@ -1153,10 +1161,19 @@ const selectWASD = () => {
       }
     });
   });
+  await new Promise(resolve => setTimeout(resolve, 1000));
+  changenumber.value = false;
+  changemaxtriggerDistance();
 };
 
 // 全选按钮
-const selectAll = () => {
+const selectAll = async() => {
+  changenumber.value = true;
+  enableRT.value = false;
+  triggerDistance.value = -0.1;
+  pressSensitivity.value = 0;
+  returnSensitivity.value = 0;
+  deadZoneBottom.value = 0;
   keyboardLayout.value.forEach(row => {
     row.forEach(key => {
       if (key.type === 'key') {
@@ -1164,10 +1181,14 @@ const selectAll = () => {
       }
     });
   });
+  await new Promise(resolve => setTimeout(resolve, 1000));
+  changenumber.value = false;
+  changemaxtriggerDistance();
 };
 
 // 全不选按钮
 const deselectAll = () => {
+  enableRT.value = false;
   keyboardLayout.value.forEach(row => {
     row.forEach(key => {
       if (key.type === 'key') {
@@ -1175,6 +1196,7 @@ const deselectAll = () => {
       }
     });
   });
+  changemaxtriggerDistance();
 };
 
 // 保存更改按钮
@@ -1270,10 +1292,20 @@ const saveChanges = async () => {
     }
   }else if (activeTab.value === 'performance') {
     try {
+      changeinit();
       const selectedKeys = [];
       keyboardLayout.value.forEach(row => {
         row.forEach(key => {
           if (key.type === 'key' && key.selected) {
+            // adParams.value[key.code].norm_press_distance = -triggerDistance.value;
+            if(enableRT.value){
+              adParams.value[key.code].rtmode = 1;
+              adParams.value[key.code].SEN_PRESS = pressSensitivity.value;
+              adParams.value[key.code].SEN_RETURN = returnSensitivity.value;
+              adParams.value[key.code].dead_zone_bottom = deadZoneBottom.value;
+            }else {
+              adParams.value[key.code].rtmode = 0;
+            }
             const keyCode = key.code;
             const adParam = adParams.value[keyCode];
             if (adParam) {
@@ -1306,21 +1338,28 @@ const saveChanges = async () => {
         throw new Error('未收到帧头的应答');
       }
       for (const key of selectedKeys) {
-        const { row, col, adParam } = key;
+        const { row, col } = key;
         const keyCommand = new Uint8Array(32);
         keyCommand[0] = 0x81; // 代表后边是坐标
         keyCommand[1] = (row << 5) | col; // 坐标
-        keyCommand[2] = adParam.rtmode; // 0或1
-        const norm_press_distance = Math.round(adParam.norm_press_distance * 1000);
-        keyCommand[3] = norm_press_distance & 0xFF; // 低字节
-        keyCommand[4] = (norm_press_distance >> 8) & 0xFF; // 高字节
-        const dead_zone_bottom = Math.round(adParam.dead_zone_bottom * 1000);
+        keyCommand[2] = enableRT.value?1:0; // 0或1
+        const norm_press_distance = ref(0);
+        const selectedAxisObj = axisTypes.value.find(axis => axis.color === key.adParam.zhouti_color);
+        if(selectedAxisObj.max >= -triggerDistance.value){
+          norm_press_distance.value = Math.round(-triggerDistance.value * 1000);
+        }else {
+          norm_press_distance.value = Math.round(selectedAxisObj.max * 1000); 
+        }
+        console.log(norm_press_distance.value);
+        keyCommand[3] = norm_press_distance.value & 0xFF; // 低字节
+        keyCommand[4] = (norm_press_distance.value >> 8) & 0xFF; // 高字节
+        const dead_zone_bottom = Math.round(deadZoneBottom.value * 1000);
         keyCommand[5] = dead_zone_bottom & 0xFF; // 低字节
         keyCommand[6] = (dead_zone_bottom >> 8) & 0xFF; // 高字节
-        const SEN_PRESS = Math.round(adParam.SEN_PRESS * 1000);
+        const SEN_PRESS = Math.round(pressSensitivity.value * 1000);
         keyCommand[7] = SEN_PRESS & 0xFF; // 低字节
         keyCommand[8] = (SEN_PRESS >> 8) & 0xFF; // 高字节
-        const SEN_RETURN = Math.round(adParam.SEN_RETURN * 1000);
+        const SEN_RETURN = Math.round(returnSensitivity.value * 1000);
         keyCommand[9] = SEN_RETURN & 0xFF; // 低字节
         keyCommand[10] = (SEN_RETURN >> 8) & 0xFF; // 高字节
         await useUserstore.hidDevice.sendReport(0x0, keyCommand);
@@ -1336,12 +1375,28 @@ const saveChanges = async () => {
       }
       response = await waitForResponse();
       ElMessage.success('性能参数保存成功');
+
     } catch (error) {
+      console.log(error);
+      
       ElMessage.error(`保存性能参数失败: ${error.message}`);
     }
   }
 };
 
+const changemaxtriggerDistance = () => {
+  maxtriggerDistance.value = 3.1
+  keyboardLayout.value.forEach(row => {
+    row.forEach(key => {
+      if (key.type === 'key' && key.selected) {
+        const selectedAxisObj = axisTypes.value.find(axis => axis.color === key.color);
+        if(maxtriggerDistance.value < selectedAxisObj.max){
+          maxtriggerDistance.value = selectedAxisObj.max;
+        }
+      }
+    });
+  });  
+}
 
 const toggleKeyboardKey = (key, event) => {
   if (key.type === 'key') {
@@ -1355,15 +1410,14 @@ const toggleKeyboardKey = (key, event) => {
       const adParam = adParams.value[keyCode];
       if (adParam) {
         enableRT.value = adParam.rtmode === 1;
-        if (adParam.rtmode === 0) {
-          triggerDistance.value = adParam.norm_press_distance;
-        } else if (adParam.rtmode === 1) {
-          triggerDistance.value = adParam.norm_press_distance;
+        triggerDistance.value = -adParam.norm_press_distance;
+        if (adParam.rtmode === 1) {
           pressSensitivity.value = adParam.SEN_PRESS;
           returnSensitivity.value = adParam.SEN_RETURN;
           deadZoneBottom.value = adParam.dead_zone_bottom;
         }
       }
+      changemaxtriggerDistance();
     } else if (activeTab.value === 'dks') {
       if (selectedDksKey.value && selectedDksKey.value.code === key.code) {
         selectedDksKey.value = null;
@@ -1376,7 +1430,7 @@ const toggleKeyboardKey = (key, event) => {
         selectedDksKey.value = {...key};
         key.selected = true;
       }
-    }else if (activeTab.value === 'spcd') {
+    }else if (activeTab.value === 'socd') {
       if (selectingSocdKeyIndex.value !== null) {
         const otherIndex = selectingSocdKeyIndex.value === 0 ? 1 : 0;
         if (socdKeys.value[otherIndex] && 
@@ -1753,6 +1807,17 @@ const applyDks = async () => {
     await useUserstore.hidDevice.sendReport(0x0, frame);
     const response = await waitForResponse();
     const keyCode = `key-${row}-${col}`;
+    Object.keys(dksStatus.value).forEach(key => {
+      if (dksStatus.value[key] === count - 15) {
+        delete dksStatus.value[key];
+      }
+    });
+    Object.keys(tierDKS.value).forEach(key => {
+      if (tierDKS.value[key] === tier.value && 
+          (key === keyCode)) {
+        delete tierDKS.value[key];
+      }
+    });
     tierDKS.value[keyCode] = tier.value
     dksStatus.value[keyCode] = count-15;
     countconve.value[count-15] = dksParams.value.stateBytes;
@@ -1804,7 +1869,7 @@ const clearMatrix = async () => {
   }
 };
 
-const fetchDKSData = async () => {
+const initDks = async () => {
   let index = 10;
   const command = new Uint8Array(32);
   command[0] = 0x38; // funcCode
@@ -1829,7 +1894,7 @@ const fetchDKSData = async () => {
       const keyCode = `key-${row}-${col}`;
       tierDKS.value[keyCode] = layer
       dksStatus.value[keyCode] = count - 15;
-      countconve.value[count - 15] = stateBytes;
+      countconve.value[count - 15] = response;
       countkey.value[count - 15] = keycodes;
       selectedKey.value = Array(4).fill().map(() => ({ value: null, matrix: null }));
       for (let i = 0; i < 4; i++) {
@@ -1862,6 +1927,54 @@ const fetchDKSData = async () => {
           updateConcaveLinesFromMatrix();
     }
   }
+};
+
+const handleDksKeyClick = (key) => {
+  const dksIndex = dksStatus.value[key.code];
+  const response = countconve.value[dksIndex];
+  const count = response[3];
+      const rowCol = response[5]; // 按键坐标
+      const layer = response[6]; // 层号
+      const keycodes = response.slice(7, 11); // 四个键码
+      const stateBytes = response.slice(11, 23); // 12个状态字节
+      dksParams.value.stateBytes = stateBytes;
+      const row = rowCol >> 5;
+      const col = rowCol & 0x1F;
+      const keyCode = `key-${row}-${col}`;
+      tierDKS.value[keyCode] = layer
+      dksStatus.value[keyCode] = count - 15;
+      countconve.value[count - 15] = response;
+      countkey.value[count - 15] = keycodes;
+      selectedKey.value = Array(4).fill().map(() => ({ value: null, matrix: null }));
+      for (let i = 0; i < 4; i++) {
+        const keycodeValue = keycodes[i];
+        if (keycodeValue !== 0) {
+          let foundKey = null;
+          for (const row of displayKeyboardLayout.value) {
+            for (const key of row) {
+              if (key.type === 'key' && key.rawValue === keycodeValue) {
+                foundKey = key;
+                break;
+              }
+            }
+            if (foundKey) break;
+          }
+          if (foundKey) {
+            selectedKey.value[i] = {
+              value: foundKey.value,
+              matrix: foundKey.matrix
+            };
+          } else {
+            selectedKey.value[i] = {
+              value: `0x${keycodeValue.toString(16)}`,
+              matrix: [row, col]
+            };
+          }
+        }
+      }   
+          updateMatrixFromStateBytes(stateBytes);
+          updateConcaveLinesFromMatrix();
+    
 };
 
 // 修改handleDragEnd函数
@@ -2178,6 +2291,17 @@ const applySocd = async () => {
     if (response && response[0] === 0xAA && response[1] === 0x55) {
       const keyCode1 = `key-${row1}-${col1}`;
       const keyCode2 = `key-${row2}-${col2}`;
+      Object.keys(socdStatus.value).forEach(key => {
+        if (socdStatus.value[key] === count - 31) {
+          delete socdStatus.value[key];
+        }
+      });
+      Object.keys(tierSOCD.value).forEach(key => {
+        if (tierSOCD.value[key] === tier.value && 
+            (key === keyCode1 || key === keyCode2)) {
+          delete tierSOCD.value[key];
+        }
+      });
       tierSOCD.value[keyCode1] = tier.value
       tierSOCD.value[keyCode2] = tier.value
       countsocd.value[count - 31] = stateBytes;
@@ -2193,43 +2317,47 @@ const clearSocd = async () => {
     ElMessage.warning('请先选择两个按键');
     return;
   }
+  
   try {
-    const command = new Uint8Array(32);
-    const row = selectSocdKey.value.matrix[0];
-    const col = selectSocdKey.value.matrix[1];
-    const keyCode = `key-${row}-${col}`;
-    if (socdStatus.value[keyCode] == undefined) {
+    // 获取第一个键的坐标
+    const row1 = socdKeys.value[0].row;
+    const col1 = socdKeys.value[0].col;
+    const keyCode1 = `key-${row1}-${col1}`;
+    const row2 = socdKeys.value[1].row;
+    const col2 = socdKeys.value[1].col;
+    const keyCode2 = `key-${row2}-${col2}`;
+    // 检查SOCD状态
+    if (socdStatus.value[keyCode1] === undefined || socdStatus.value[keyCode2] === undefined) {
       ElMessage.warning('该按键并未设SOCD');
       return;
     }
+    
+    const command = new Uint8Array(32);
     command[0] = 0x37; // 功能码
     command[1] = 0x38; // SOCD子码
     command[2] = 0x32; // SOCD清除
-    command[3] = socdStatus.value[keyCode] + 31;
+    command[3] = socdStatus.value[keyCode1] + 31; // 使用正确的索引
     command[4] = 0xFF;
-    const row1 = socdKeys.value[0].row;
-    const col1 = socdKeys.value[0].col;
     command[5] = (row1 << 5) | col1;
-    const row2 = socdKeys.value[1].row;
-    const col2 = socdKeys.value[1].col;
     command[6] = (row2 << 5) | col2;
+    
     command[7] = tier.value;
     command[8] = 0x00;
+    
     await useUserstore.hidDevice.sendReport(0x0, command);
     const response = await waitForResponse();
+    
     if (response && response[0] === 0xAA && response[1] === 0x55) {
-      const keyCode1 = `key-${row1}-${col1}`;
       const keyCode2 = `key-${row2}-${col2}`;
-      socdStatus.value = {
-        ...socdStatus.value,
-        [keyCode1]: false,
-        [keyCode2]: false
-      };
-      countsocd.value[dksStatus.value[keyCode]] = undefined
-      socdStatus.value[keyCode1] = undefined
-      socdStatus.value[keyCode2] = undefined
-      tierSOCD.value[keyCode1] = undefined
-      tierSOCD.value[keyCode2] = undefined
+      
+      // 清除状态
+      countsocd.value[socdStatus.value[keyCode1]] = undefined;
+      socdStatus.value[keyCode1] = undefined;
+      socdStatus.value[keyCode2] = undefined;
+      tierSOCD.value[keyCode1] = undefined;
+      tierSOCD.value[keyCode2] = undefined;
+      
+      // 重置UI
       keyboardLayout.value.forEach(row => {
         row.forEach(key => {
           if (key.type === 'key') {
@@ -2240,6 +2368,7 @@ const clearSocd = async () => {
           }
         });
       });
+      
       socdKeys.value = [null, null];
       ElMessage.success('SOCD已清除');
     } else {
@@ -2271,7 +2400,7 @@ const initSocd = async () => {
         const col1 = rowCol1 & 0x1F;
         const row2 = rowCol2 >> 5;
         const col2 = rowCol2 & 0x1F;
-        const stateBytes = command.slice(5, 8);
+        const stateBytes = response.slice(5, 9);
         const keyCode1 = `key-${row1}-${col1}`;
         const keyCode2 = `key-${row2}-${col2}`;
         countsocd.value[count - 31] = stateBytes;
@@ -2289,6 +2418,7 @@ const initSocd = async () => {
                   key1Value = key.values[tier.value] || '';
                 }
                 if (key.matrix[0] === row2 && key.matrix[1] === col2) {
+
                   key2Value = key.values[tier.value] || '';
                 }
               }
@@ -2310,6 +2440,46 @@ const initSocd = async () => {
           ];
       }
     }
+};
+
+const handleSocdKeyClick = (key) => {
+    const socdIndex = socdStatus.value[key.code];
+    const socdData = countsocd.value[socdIndex];
+    selectedSocdMode.value = socdData[3]; // 字节3是SOCD类型
+    const keyCode1 = socdData[0]; // 第一个键的键码
+    const keyCode2 = socdData[1]; // 第二个键的键码
+    const row1 = keyCode1 >> 5;
+    const col1 = keyCode1 & 0x1F;
+    const row2 = keyCode2 >> 5;
+    const col2 = keyCode2 & 0x1F;
+    let key1Value = '';
+    let key2Value = '';
+    for (const row of keyboardLayout.value) {
+        for (const key of row) {
+            if (key.type !== 'key') continue;
+            const [keyRow, keyCol] = key.matrix;
+            if (keyRow === row1 && keyCol === col1) {
+                key1Value = key.values[tier.value] || '';
+            }
+            if (keyRow === row2 && keyCol === col2) {
+                key2Value = key.values[tier.value] || '';
+            }
+        }
+    }
+    socdKeys.value = [
+        { 
+            value: key1Value,
+            matrix: [row1, col1],
+            row: row1,
+            col: col1
+        },
+        { 
+            value: key2Value,
+            matrix: [row2, col2],
+            row: row2,
+            col: col2
+        }
+    ];
 };
 
 const onSocdDragEnter = (e, index) => {
@@ -2345,11 +2515,6 @@ const onSocdDrop = (e, index) => {
     }
 };
 
-watch(activeTab, (newTab) => {
-  if (newTab === 'spcd') {
-    selectingSocdKeyIndex.value = null;
-  }
-});
 
 // 检查点是否激活
 const isPointActive = (index) => {
@@ -2662,11 +2827,23 @@ const applyMt = async () => {
     command[9] = timeMT.value & 0xFF;
     command[10] = (timeMT.value >> 8) & 0xFF;
     await useUserstore.hidDevice.sendReport(0x0, command);
-    console.log("设置MT"+command);
     const stateBytes = command.slice(5, 10)
     const response = await waitForResponse();
     if (response && response[0] === 0xAA && response[1] === 0x55) {
       const keyCode = selectedMtKey.value.code;
+
+      Object.keys(mtStatus.value).forEach(key => {
+        if (mtStatus.value[key] === count - 47) {
+          delete mtStatus.value[key];
+        }
+      });
+      Object.keys(tierMT.value).forEach(key => {
+        if (tierMT.value[key] === tier.value && 
+            (key === keyCode)) {
+          delete tierMT.value[key];
+        }
+      });
+
       mtStatus.value[keyCode] = count - 47;
       countmt.value[count - 47] = stateBytes;
       tierMT.value[keyCode] = tier.value;
@@ -2704,7 +2881,6 @@ const clearMt = async () => {
     command[5] = (row << 5) | col;
     
     command[6] = tier.value; // 层号
-    console.log("清除MT"+command);
     await useUserstore.hidDevice.sendReport(0x0, command);
     const response = await waitForResponse();
     
@@ -2712,7 +2888,6 @@ const clearMt = async () => {
       countmt.value[mtStatus.value[keyCode]] = undefined;
       mtStatus.value[keyCode] = undefined;
       
-      console.log("清除的是"+mtStatus.value[keyCode]);
       
       tierMT.value[keyCode] = undefined;
       ElMessage.success('MT已清除');
@@ -2723,7 +2898,6 @@ const clearMt = async () => {
     ElMessage.error(`清除MT失败: ${error.message}`);
   }
 };
-
 
 // 添加MT初始化函数
 const initMt = async () => {
@@ -2736,8 +2910,6 @@ const initMt = async () => {
   while(index > 0){
     index--;
     let response = await waitForResponse();
-    console.log("初始化MT"+response);
-    
     if(response && response[2] === 0xfa){ break; }
     if (response && response[0] === 0x28 && response[1] === 0x05 && response[4] === 0x7f) {
       let count = response[3];
@@ -2759,7 +2931,7 @@ const initMt = async () => {
           }
         }
       }
-      const stateBytes = response.slice(5, 10)
+      const stateBytes = response.slice(5, 11)
       countmt.value[count - 47] = stateBytes;
       mtStatus.value[keyCode] = count - 47;
       tierMT.value[keyCode] = layer;
@@ -2778,7 +2950,6 @@ const initMt = async () => {
           }
         }
       }   
-      // 设置MT键
       mtKeys.value = [
         { 
           value: clickKeyValue || `0x${clickKeycode.toString(16)}`,
@@ -2799,7 +2970,41 @@ const initMt = async () => {
   }
 };
 
-
+const handleMtKeyClick = (key) => {
+    const mtData = countmt.value[mtStatus.value[key.code]];
+    const clickKeycode = mtData[2]; // 单击键值
+    const holdKeycode = mtData[3]; // 长按键值
+    const holdTime = (mtData[5] << 8) | mtData[4]; // 长按时间（小端序）
+    timeMT.value = holdTime;
+    let clickKeyValue = '';
+    let holdKeyValue = '';
+    for (const row of displayKeyboardLayout.value) {
+      for (const displayKey of row) {
+        if (displayKey.type === 'key') {
+          if (displayKey.rawValue === clickKeycode) {
+            clickKeyValue = displayKey.value;
+            mtKeys.value[0] = {
+              value: displayKey.value,
+              rawValue: displayKey.rawValue,
+              matrix: displayKey.matrix,
+              row: displayKey.matrix[0],
+              col: displayKey.matrix[1]
+            };
+          }
+          if (displayKey.rawValue === holdKeycode) {
+            holdKeyValue = displayKey.value;
+            mtKeys.value[1] = {
+              value: displayKey.value,
+              rawValue: displayKey.rawValue,
+              matrix: displayKey.matrix,
+              row: displayKey.matrix[0],
+              col: displayKey.matrix[1]
+            };
+          }
+        }
+      }
+    }
+};
 
 // 添加TGL拖拽放置处理
 const onTglDrop = (e, index) => {
@@ -2891,13 +3096,23 @@ const applyTgl = async () => {
     command[7] = tglKeys.value[0].rawValue; // TGL绑定的键值
     command[8] =  timeTGL.value & 0xFF;
     command[9] =  (timeTGL.value >> 8) & 0xFF;
-    console.log("添加TGL"+command);
     const stateBytes = command.slice(5, 9);
     await useUserstore.hidDevice.sendReport(0x0, command);
     const response = await waitForResponse();
     
     if (response && response[0] === 0xAA && response[1] === 0x55) {
       const keyCode = selectedTglKey.value.code;
+      Object.keys(tglStatus.value).forEach(key => {
+        if (tglStatus.value[key] === count - 63) {
+          delete tglStatus.value[key];
+        }
+      });
+      Object.keys(tierTGL.value).forEach(key => {
+        if (tierTGL.value[key] === tier.value && 
+            (key === keyCode )) {
+          delete tierTGL.value[key];
+        }
+      });
       counttgl.value[count - 63] = stateBytes;
       tglStatus.value[keyCode] = count - 63;
       tierTGL.value[keyCode] = tier.value;
@@ -2934,7 +3149,6 @@ const clearTgl = async () => {
     command[4] = 0xFF;
     command[5] = (row << 5) | col;
     command[6] = tier.value; // 层号
-    console.log("清除TGL"+command);
     await useUserstore.hidDevice.sendReport(0x0, command);
     const response = await waitForResponse();
     
@@ -2962,7 +3176,6 @@ const initTgl = async () => {
   while(index > 0){
     index--;
     let response = await waitForResponse();
-    console.log("初始化TGL"+response);
     if(response && response[2] === 0xfa){ break; }
     if (response && response[0] === 0x28 && response[1] === 0x06 && response[4] === 0x7f) {
       let count = response[3];
@@ -2983,7 +3196,7 @@ const initTgl = async () => {
           }
         }
       }
-      const stateBytes = response.slice(5, 9)
+      const stateBytes = response.slice(5, 10)
       counttgl.value[count - 63] = stateBytes;
       tglStatus.value[keyCode] = count - 63;
       tierTGL.value[keyCode] = layer;
@@ -3012,6 +3225,39 @@ const initTgl = async () => {
       ];
     }
   }
+};
+
+const isSocdKeyHighlighted = (key) => {
+  if (!socdKeys.value[0] || !socdKeys.value[1]) return false;
+  
+  const keyMatrix = key.matrix.join(',');
+  return socdKeys.value.some(socdKey => 
+    socdKey && socdKey.matrix.join(',') === keyMatrix
+  );
+};
+
+const handleTglKeyClick = (key) => {
+    const tglData = counttgl.value[tglStatus.value[key.code]];
+    const clickKeycode = tglData[2];
+    const holdTime = (tglData[4] << 8) | tglData[3];
+    timeTGL.value = holdTime;
+    let clickKeyValue = '';
+    for (const row of displayKeyboardLayout.value) {
+      for (const displayKey of row) {
+        if (displayKey.type === 'key') {
+          if (displayKey.rawValue === clickKeycode) {
+            clickKeyValue = displayKey.value;
+            tglKeys.value[0] = {
+              value: displayKey.value,
+              rawValue: displayKey.rawValue,
+              matrix: displayKey.matrix,
+              row: displayKey.matrix[0],
+              col: displayKey.matrix[1]
+            };
+          }
+        }
+      }
+    }
 };
 </script>
 
@@ -4180,5 +4426,22 @@ const initTgl = async () => {
   color: #ccc;
   font-size: 9px;
   text-align: center;
+}
+
+.your-slider-container::v-deep .el-slider__runway {
+  background-color: #409EFF;
+}
+.your-slider-container::v-deep .el-slider__bar {
+  background-color: #E4E7ED;
+}
+.your-slider-container::v-deep .el-slider__button {
+  border-color: #E4E7ED;
+}
+
+
+.dks-indicator.highlighted {
+  color: #00ff00 !important;
+  font-weight: bold;
+  text-shadow: 0 0 10px #00ff00, 0 0 20px #00ff00, 0 0 30px #00aaff, 0 0 40px #00ff00;
 }
 </style>

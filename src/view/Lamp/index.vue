@@ -160,7 +160,6 @@ const fetchRGBInfo = async () => {
       // 解析RGB版本和最大亮度
       rgbVersion.value = (response[3] << 8) | response[2]
       maxBrightness.value = response[4] || 255
-      console.log(`RGB版本: ${rgbVersion.value}, 最大亮度: ${maxBrightness.value}`)
     }
   } catch (error) {
     console.error('获取RGB信息失败:', error)
@@ -285,41 +284,19 @@ const sendLightingCommand = async () => {
   try {
     const command = new Uint8Array(32)
     command.fill(0)
-    
-    // 命令头 - 必须为 07 41
     command[0] = 0x07
     command[1] = 0x41
-    
-    // 当前模式
     const currentModeData = lightingModes.find(m => m.value === currentMode.value)?.data || 0
     command[2] = currentModeData & 0xFF         // 模式低字节
     command[3] = (currentModeData >> 8) & 0xFF   // 模式高字节
-    
-    // 速度 (1-100 -> 0-255)
-    // 修改映射公式：1-100 线性映射到 0-255
     command[4] = Math.round((effectSpeed.value - 1) * (255 / 99))
-    
-    // HSV值
     command[5] = hue.value       // 色相 (0-255)
     command[6] = saturation.value // 饱和度 (0-255)
-    
-    // 亮度 (0-100% -> 0-255)
     command[7] = Math.round((globalBrightness.value / 100) * 255)
-    
-    // 后面字节保持为0
     for (let i = 8; i < 32; i++) {
       command[i] = 0x00
     }
-
-    console.log('发送灯光命令:');
-    console.log(`模式: ${currentMode.value} (${currentModeData.toString(16)})`);
-    console.log(`速度: ${effectSpeed.value} -> ${command[4]}`);
-    console.log(`色相: ${hue.value}, 饱和度: ${saturation.value}`);
-    console.log(`亮度: ${globalBrightness.value}% -> ${command[7]}`);
-    
-    // 发送命令
     await useUserstore.hidDevice.sendReport(0x0, command)
-    console.log('灯光设置已发送:', Array.from(command).map(b => b.toString(16).padStart(2, '0')).join(' '))
   } catch (error) {
     console.error('发送灯光设置失败:', error)
     ElMessage.error(`发送灯光设置失败: ${error.message}`)

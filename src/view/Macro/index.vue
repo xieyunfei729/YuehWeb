@@ -254,7 +254,6 @@ const fetchMacroCount = async () => {
     return 0;
   } catch (error) {
     console.error('获取宏数量失败:', error);
-    ElMessage.error(`获取宏数量失败: ${error.message}`);
     return 0;
   }
 };
@@ -328,6 +327,54 @@ const generateDisplayKeyboardLayout = () => {
 
 const closeKeyboardPopup = () => {
   showKeyboardPopup.value = false;
+};
+
+const validateMacroSteps = (steps) => {
+  const keyState = new Map(); // 记录每个按键的状态：按下次数 - 抬起次数
+  
+  for (let i = 0; i < steps.length; i++) {
+    const step = steps[i];
+    
+    if (step.type === 'delay') continue; // 延时步骤跳过
+    
+    step.keys.forEach(key => {
+      if (!keyState.has(key)) {
+        keyState.set(key, { press: 0, release: 0 });
+      }
+      
+      const state = keyState.get(key);
+      
+      switch (step.type) {
+        case 'press':
+          state.press++;
+          break;
+        case 'release':
+          state.release++;
+          break;
+        case 'tap':
+          state.press++;
+          state.release++;
+          break;
+      }
+    });
+  }
+  
+  // 检查每个按键的状态
+  const errors = [];
+  for (const [key, state] of keyState.entries()) {
+    if (state.press !== state.release) {
+      if (state.press > state.release) {
+        errors.push(`按键 "${key}" 缺少抬起操作，需要添加 ${state.press - state.release} 个抬起动作`);
+      } else {
+        errors.push(`按键 "${key}" 缺少按下操作，需要添加 ${state.release - state.press} 个按下动作`);
+      }
+    }
+  }
+  
+  return {
+    isValid: errors.length === 0,
+    errors: errors
+  };
 };
 
 const toggleKeySelection = (key) => {
@@ -489,6 +536,61 @@ const handleActionChange = (step) => {
 
 // 保存当前宏
 const saveMacro = async () => {
+  const errors = [];
+  for (let macroIndex = 0; macroIndex < 16; macroIndex++) {
+    const macro = macros[macroIndex];
+    const keyActions = {};
+    
+    // 统计每个按键的动作
+    macro.steps.forEach(step => {
+      if (step.type === 'press' || step.type === 'release' || step.type === 'tap') {
+        step.keys.forEach(key => {
+          if (!keyActions[key]) {
+            keyActions[key] = { press: 0, release: 0, tap: 0 };
+          }
+          
+          if (step.type === 'press') keyActions[key].press++;
+          else if (step.type === 'release') keyActions[key].release++;
+          else if (step.type === 'tap') keyActions[key].tap++;
+        });
+      }
+    });
+    
+    // 检查每个按键的动作是否平衡
+    for (const [key, actions] of Object.entries(keyActions)) {
+      // 每个tap相当于一次press和一次release
+      const totalPress = actions.press + actions.tap;
+      const totalRelease = actions.release + actions.tap;
+      
+      if (totalPress !== totalRelease) {
+        errors.push({
+          macro: macroIndex,
+          key: key,
+          pressCount: totalPress,
+          releaseCount: totalRelease
+        });
+      }
+    }
+  }
+  
+  // 如果有错误，显示错误信息
+  if (errors.length > 0) {
+    let errorMessage = '以下宏中存在按键动作不成对的问题：\n';
+    errors.forEach(error => {
+      errorMessage += `宏 ${error.macro} - 按键 ${error.key}: `;
+      errorMessage += `按下次数 (${error.pressCount}) 不等于 抬起次数 (${error.releaseCount})\n`;
+    });
+    errorMessage += '\n请确保每个按键的按下和抬起动作成对出现！';
+    
+    ElMessage.error({
+      message: errorMessage,
+      duration: 10000,
+      showClose: true
+    });
+    return;
+  }
+
+
   let allMacrosData = [];
   for (let macroIndex = 0; macroIndex < 16; macroIndex++) {
     const macroData = macros[macroIndex];
@@ -559,9 +661,6 @@ const convertStepsToBytes = (steps) => {
       
       bytes.push(data1);
       bytes.push(data2);
-      console.log("延时");
-      console.log("data1: "+data1);
-      console.log("data2: "+data2);
     } else {
       step.keys.forEach(keyName => {
         bytes.push(0x01);
@@ -581,7 +680,6 @@ const convertStepsToBytes = (steps) => {
     }
   });
   bytes.push(0x00);
-  console.log("发送键盘数据"+new Uint8Array(bytes));
   
   return new Uint8Array(bytes);
 };

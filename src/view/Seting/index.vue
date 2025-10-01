@@ -17,8 +17,7 @@
         </template>
 
         <div class="setting-item">
-
-          <el-button type="success" @click="useUserstore.showFirmwareDialog = true" :disabled="useUserstore.isConnecting">更新固件</el-button>
+          
         </div>
       </el-card>
 
@@ -57,14 +56,17 @@
 
 
       <!-- 其他设置卡片 -->
-            <el-card class="get-config">
+      <el-card class="get-config">
+
+      <el-button type="success" @click="downloadYkmFile()">下载上位机文件</el-button>
         <template #header>
           <div class="card-header">
             <i class="el-icon-connection"></i>
-            <span>获取配置</span>
+            <span>更新固件</span>
           </div>
         </template>
-        <el-row style="background:#fff;padding:16px 16px 0;margin-bottom:32px;">
+        <el-button type="success" @click="getFirmwareDialog" :disabled="useUserstore.isConnecting">更新固件</el-button>
+        <!-- <el-row style="background:#fff;padding:16px 16px 0;margin-bottom:32px;">
           <div style="margin-top: 20px;">
             <el-input type="textarea" :rows="5" placeholder="输入要发送的数据（16进制，用空格分隔，例如：01 A2 B3 ...）" v-model="inputData"
               style="margin-bottom: 10px;" />
@@ -74,7 +76,7 @@
             <h4>接收到的数据：</h4>
             <el-input type="textarea" :rows="5" :value="receivedData" readonly />
           </div>
-        </el-row>
+        </el-row> -->
       </el-card>
     </div>
 
@@ -278,7 +280,27 @@
         取消
       </el-button>
     </div>
-</el-dialog>
+  </el-dialog>
+      <el-dialog v-model="initbootloader">
+        <el-card class="setting-card">
+        <template #header>
+          <div class="card-header">
+            <i class="el-icon-connection"></i>
+            <span>首次连接固件</span>
+          </div>
+        </template>
+        <div class="setting-item">
+          <span class="label">设备状态：</span>
+          <el-button style="margin-left: 30px;" type="success" @click="setinitbootloader"
+            :loading="isConnected">
+            <i class="el-icon-link"></i>
+            {{ isConnected ? '连接中...' : '连接设备' }}
+          </el-button>
+        </div>
+        <el-alert title="需要手动连接一次设备才能启用自动连接" type="info" :closable="false"
+        show-icon style="margin-top: 10px;" />
+      </el-card>
+    </el-dialog>
 </template>
 
 <script setup>
@@ -310,17 +332,18 @@ const stepLoading = ref(false)
 const firmwareValidated = ref(false)
 const isBootloader = ref(true)
 const deviceStatusMessage = ref('等待设备连接...')
-
-const nextStep = () => {
-  if (currentStep.value < 4) {
-    currentStep.value++
-  }
-}
+const initbootloader = ref(false);
+const stemter = ref(false);
 
 const previousStep = () => {
   if (currentStep.value > 1) {
     currentStep.value--
   }
+}
+
+function downloadYkmFile() {
+    // 使用HTTPS打开下载目录页面
+    window.open('https://www.yuehperi.cn/download/', '_blank');
 }
 
 const clearLog = () => {
@@ -330,6 +353,58 @@ const clearLog = () => {
 const retryFlashing = () => {
   currentStep.value = 2
   startFlashing()
+}
+
+const getFirmwareDialog = async()=>{
+  useUserstore.showFirmwareDialog = true;
+}
+
+const setinitbootloader = async () => {
+    const devices = await navigator.hid.requestDevice({
+      filters: [{ vendorId: 0x1234, productId: 0x5678 }]
+    })
+    if (devices[0]) {
+      localStorage.setItem('bootloader',1);
+      useUserstore.showFirmwareDialog = true
+      initbootloader.value = false;
+      await new Promise(resolve => setTimeout(resolve, 500));
+      currentStep.value--;
+      stemter.value = true;
+      
+      setBootloader();
+    }
+}
+
+const setBootloader = async () => {
+  currentStep.value++
+  const command = new Uint8Array(32);
+  command[0] = 0x39;
+  if(useUserstore.hidDevice && useUserstore.hidDevice.opened && !stemter.value){
+      await useUserstore.hidDevice.sendReport(0x0, command);
+  }
+  stemter.value = false;
+  
+  let index = ref(1);
+  const init =  localStorage.getItem('bootloader');
+  
+  if(init == 1){
+    while(index.value < 100){
+      index.value++
+      
+      await new Promise(resolve => setTimeout(resolve, 200));
+      const devices = await navigator.hid.getDevices();
+      const bootloaderDevice = devices.find(device => 
+        device.vendorId === 0x1234 && device.productId === 0x5678
+      );
+      if (bootloaderDevice) {
+        useUserstore.hidDevice = bootloaderDevice;
+        isBootloader.value = false
+        break;
+      }
+    }
+  }else {
+    initbootloader.value = true;
+  }
 }
 
 const handleDialogClose = () => {
@@ -416,33 +491,6 @@ const validateFirmware = async (firmwareData) => {
 const addLog = (message) => {
   const timestamp = new Date().toLocaleTimeString()
   flashLog.value += `[${timestamp}] ${message}\n`
-}
-
-const setBootloader = async () => {
-  currentStep.value++
-  const command = new Uint8Array(32);
-  command[0] = 0x39;
-  if(useUserstore.hidDevice && useUserstore.hidDevice.opened){
-      await useUserstore.hidDevice.sendReport(0x0, command);
-  }
-  
-  let index = ref(1);
-  while(index.value < 100){
-    console.log("第"+index.value+"次");
-    index.value++
-    await new Promise(resolve => setTimeout(resolve, 200));
-    const devices = await navigator.hid.getDevices();
-    console.log(devices);
-    
-    const bootloaderDevice = devices.find(device => 
-      device.vendorId === 0x1234 && device.productId === 0x5678
-    );
-    if (bootloaderDevice) {
-      useUserstore.hidDevice = bootloaderDevice;
-      isBootloader.value = false
-      break;
-    }
-  }
 }
 
 // 开始刷写固件
@@ -597,7 +645,7 @@ const connectDevice = async () => {
     isConnected.value = true;
     deviceStatus.value = "正在请求设备..."
     const devices = await navigator.hid.requestDevice({
-        filters: [{ usagePage: 0xff60, usage: 0x61 },{ usagePage: 0xda10, usage: 0x18 }]
+      filters: [{ usagePage: 0xff60, usage: 0x61 },{ usagePage: 0xda10, usage: 0x18 }]
     })
     if (devices.length === 0) {
       deviceStatus.value = "未选择任何设备"
@@ -786,38 +834,6 @@ const resetSettings = () => {
     ElMessage.success('已恢复默认设置')
   })
 }
-
-// 事件处理
-const handleSoundToggle = (val) => {
-  console.log(`按键音 ${val ? '启用' : '禁用'}`)
-}
-
-const handleVolumeChange = (val) => {
-  console.log(`音量调整为: ${val}%`)
-}
-
-const handleSoundTypeChange = (val) => {
-  console.log(`音效类型切换为: ${val}`)
-}
-
-const handleDeviceChange = (val) => {
-  console.log(`选中设备: ${val}`)
-}
-
-const handleAutoConnectChange = (val) => {
-  console.log(`自动连接 ${val ? '启用' : '禁用'}`)
-}
-
-const handleDelayChange = (val) => {
-  console.log(`响应延迟设置为: ${val}ms`)
-}
-
-const handleMacroToggle = (val) => {
-  console.log(`宏功能 ${val ? '启用' : '禁用'}`)
-}
-
-
-
 
 function sleep1Seconds() {
   return new Promise(resolve => {

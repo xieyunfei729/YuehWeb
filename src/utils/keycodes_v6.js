@@ -101,6 +101,7 @@ export const keycodeMap = {
     0x64: "KC_NONUS_BSLASH",
     0x65: "KC_APPLICATION",
     0x67: "KC_KP_EQUAL",
+    0x76: "KC_Menu",
     0x85: "KC_KP_COMMA",
     0x87: "KC_RO",
     0x88: "KC_KANA",

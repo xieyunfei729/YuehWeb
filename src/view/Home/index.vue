@@ -117,8 +117,6 @@ watch(currentDisplayLayout, () => {
 
 // 切换显示键盘的键（下面）- 选择/取消选择键码
 const toggleKeyForRemap = (key) => {
-  console.log(key.rawValue);
-  
   if (key.type === 'key') {
     // 如果点击的是已选中的键，则取消选择
     if (selectedKeyForRemap.value && 
@@ -162,7 +160,6 @@ const generateDisplayKeyboardLayout = () => {
         if (keycode.startsWith('0x')) {
             rawValue = parseInt(keycode, 16);
         } else {
-            // 检查字符串是否包含非数字字符（即十六进制字符）
             if (/[a-fA-F]/.test(keycode)) {
                 rawValue = parseInt(keycode, 16);
             } else {
@@ -171,7 +168,6 @@ const generateDisplayKeyboardLayout = () => {
         }
         // 如果解析后是NaN，则设置为0（KC_NO）
         if (isNaN(rawValue)) {
-            console.error(`Invalid keycode: ${keycode} at ${matrix}`);
             rawValue = 0;
         }
         
@@ -252,8 +248,6 @@ const remapKey = async () => {
   command[5] = keycodeValue & 0xFF;        // 键码低字节
   
   try {
-    console.log("发送改键指令:", Array.from(command).map(b => b.toString(16).padStart(2, '0')).join(' '));
-    
     await useUserstore.hidDevice.sendReport(0x0, command);
     ElMessage.success('改键成功');
     
@@ -265,7 +259,6 @@ const remapKey = async () => {
       selectedKeyboardKey.value = null;
     }, 300);
   } catch (error) {
-    console.error('发送改键指令失败:', error);
     ElMessage.error(`发送改键指令失败: ${error.message}`);
   }
 };
@@ -404,7 +397,6 @@ const fetchKeymapData = async () => {
     updateKeyValues();
     
   } catch (error) {
-    console.error('获取键盘映射数据失败:', error);
     ElMessage.error(`获取键盘映射数据失败: ${error.message}`);
   }
 };

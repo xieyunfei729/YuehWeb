@@ -34,14 +34,104 @@
             <el-main class="main"><router-view></router-view></el-main>
         </el-container>
     </div>
+
+    <el-dialog v-model="initbootloader">
+        <el-card class="setting-card">
+        <template #header>
+          <div class="card-header">
+            <i class="el-icon-connection"></i>
+            <span>首次连接固件</span>
+          </div>
+        </template>
+        <div class="setting-item">
+          <span class="label">设备状态：</span>
+
+          <el-button style="margin-left: 30px;" type="success" @click="setinitbootloader"
+            :loading="isConnected">
+            <i class="el-icon-link"></i>
+            {{ isConnected ? '连接中...' : '连接设备' }}
+          </el-button>
+        </div>
+        <el-alert title="需要手动连接一次设备才能启用自动更新固件" type="info" :closable="false"
+        show-icon style="margin-top: 10px;" />
+      </el-card>
+    </el-dialog>
+    <el-dialog 
+      v-model="noDeviceDialogVisible" 
+      :close-on-click-modal="false" 
+      :show-close="false"
+      width="80%"
+      custom-class="device-dialog"
+    >
+      <div class="dialog-container">
+        <div class="dialog-header">
+          <i class="el-icon-warning"></i>
+          <h2>设备未连接</h2>
+        </div>
+        
+        <div class="dialog-content">
+          <div class="status-container">
+            <div class="status-icon">
+              <i class="el-icon-disconnect"></i>
+            </div>
+            <div class="status-text">
+              <h3>未检测到兼容设备</h3>
+              <p>请连接您的键盘设备以继续使用应用程序</p>
+            </div>
+          </div>
+          
+          <div class="device-graphic">
+            <div class="keyboard-icon">
+              <i class="el-icon-keyboard"></i>
+            </div>
+            <div class="connection-line"></div>
+            <div class="computer-icon">
+              <i class="el-icon-monitor"></i>
+            </div>
+          </div>
+          
+          <div class="scanning-indicator">
+            <span v-for="n in 3" :key="n" class="dot" :style="{ animationDelay: `${(n-1)*0.5}s` }"></span>
+            <span class="scan-text">正在扫描设备...</span>
+          </div>
+          
+          <div class="action-buttons">
+            <el-button 
+              type="primary" 
+              @click="connectDevice" 
+              :loading="isConnected"
+              class="connect-button"
+            >
+              <template v-if="isConnected">
+                <i class="el-icon-loading"></i> 连接中...
+              </template>
+              <template v-else>
+                <i class="el-icon-link"></i> 连接设备
+              </template>
+            </el-button>
+          </div>
+          
+          <div class="help-text">
+            <p>确保您的键盘已通过USB连接，并且驱动程序已正确安装。</p>
+            <p>如果遇到问题，请联系开发人员</p>
+          </div>
+        </div>
+      </div>
+    </el-dialog>
+
+
 </template>
 <script setup>
 import CommonHeader from '@/components/CommonHeader.vue';
 import useUserStore from '@/stores/useUserStore'
-import { ref , onMounted} from 'vue'
+import { ref , onMounted , onUnmounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import { JosnGet } from "@/api/josnget";
 import { useRouter } from 'vue-router';
+
+const noDeviceDialogVisible = ref(false);
+const scanTimer = ref(null)
+
 
 const router = useRouter();
 const useUserstore = useUserStore();
@@ -51,21 +141,93 @@ const receivedData = ref('')
 const configData = ref(null)
 const MSG_LEN = 32
 const isConnected = ref(false);
+const initbootloader = ref(false);
 
 onMounted(async() => {
-  const devices = await navigator.hid.getDevices();
+
+  checkDevices()
+
+  scanTimer.value = setInterval(() => {
+    if (noDeviceDialogVisible.value) {
+      checkDevices()
+    }
+  }, 3000)
+
+  onUnmounted(() => {
+    if (scanTimer.value) {
+      clearInterval(scanTimer.value)
+    }
+  })
+
+  const init =  localStorage.getItem('bootloader');
+  const devicess = await navigator.hid.getDevices();
+  const initDevice = devicess.find(device => {
+    return (
+      (device.collections?.some(collection => 
+        collection.usagePage === 0xff60 && collection.usage === 0x61
+      )) ||
+      (device.collections?.some(collection => 
+        collection.usagePage === 0xda10 && collection.usage === 0x18
+      ))
+    );
+  });
+  if(initDevice){
+    return;
+  }
+  if(init == 1){
+    const devices = await navigator.hid.getDevices();
     const bootloaderDevice = devices.find(device => 
       device.vendorId === 0x1234 && device.productId === 0x5678
     );
-    console.log(devices);
-    console.log("查找的数据是："+bootloaderDevice);
-    
     if (bootloaderDevice) {
       useUserstore.hidDevice = bootloaderDevice;
       router.push('/'+'seting')
       useUserstore.showFirmwareDialog = true
     }
+  }else {
+    if(!noDeviceDialogVisible.value){
+      initbootloader.value = true;
+    }    
+  }
+  
 });
+
+const checkDevices = async () => {
+    try {
+      const devices = await navigator.hid.getDevices();
+      const normalDevice = devices.find(device => 
+        device.collections?.some(collection => 
+          collection.usagePage === 0xff60 && collection.usage === 0x61
+        ) ||
+        device.collections?.some(collection => 
+          collection.usagePage === 0xda10 && collection.usage === 0x18
+        )
+      );
+      const bootloaderDevice = devices.find(device => 
+        device.vendorId === 0x1234 && device.productId === 0x5678
+      );
+      if (!normalDevice && !bootloaderDevice) {
+        noDeviceDialogVisible.value = true;
+      }else{
+        noDeviceDialogVisible.value = false;
+      }
+    } catch (error) {
+      ElMessage.error("设备检查失败，请刷新页面重试");
+    }
+  };
+
+const setinitbootloader = async () => {
+    const devices = await navigator.hid.requestDevice({
+      filters: [{ vendorId: 0x1234, productId: 0x5678 }]
+    })
+    if (devices[0]) {
+      localStorage.setItem('bootloader',1);
+      router.push('/'+'seting')
+      useUserstore.showFirmwareDialog = true
+      initbootloader.value = false;
+      await new Promise(resolve => setTimeout(resolve, 1000));
+    }
+}
 
 // 设备连接函数
 const connectDevice = async () => {
@@ -73,8 +235,9 @@ const connectDevice = async () => {
     isConnected.value = true;
     deviceStatus.value = "正在请求设备..."
     const devices = await navigator.hid.requestDevice({
-        filters: [{ usagePage: 65376, usage: 97 },{ usagePage: 0xda10, usage: 0x18 },{ vendorId: 0x1234, productId: 0x5679 }]
+      filters: [{ usagePage: 0xff60, usage: 0x61 },{ usagePage: 0xda10, usage: 0x18 }]
     })
+     
     if (devices.length === 0) {
       deviceStatus.value = "未选择任何设备"
       return
@@ -116,12 +279,15 @@ const connectDevice = async () => {
         throw new Error("键盘配置数据获取失败");
     }
   } catch (error) {
-    console.error("键盘连接失败：", error);
     ElMessage.error(`连接失败: ${error.message || "未知错误"}`);
   } finally {
     isConnected.value = false;
   }
 };
+
+const showHelp = () => {
+  ElMessage.info('帮助文档功能')
+}
 
 const fetchConfig = async () => {
   configData.value = null
@@ -158,7 +324,6 @@ const fetchConfig = async () => {
         const lp = (properties[0] >> 2) & 0x03;
         const pb = properties[0] & 0x03;
         if (lc > 8 || lp > 4 || pb > 4) {
-          console.warn("检测到非标准属性，尝试使用默认值修正");
           properties[0] = 0x03;
         }
         const payloadArray = Array.from(payload);
@@ -170,7 +335,6 @@ const fetchConfig = async () => {
       }
     }
   } catch (error) {
-    console.error("获取配置失败:", error)
     ElMessage.error(`获取配置失败: ${error.message}`)
     deviceStatus.value = `获取配置失败: ${error.message}`
   }
@@ -185,7 +349,7 @@ const logReceivedData = (data) => {
 }
 
 const sendSpecificCommand = async () => {
-  try {
+
     const command = new Uint8Array(32);
     command[0] = 0x11; 
     await useUserstore.hidDevice.sendReport(0x0, command);
@@ -193,9 +357,7 @@ const sendSpecificCommand = async () => {
     if (response && response.length >= 2 && response[0] === 0x11) {
       useUserstore.maxtier = response[1];
     }
-  } catch (error) {
-    console.error("发送特定命令失败:", error);
-  }
+
 };
 
 const waitForDeviceResponse = (timeout) => {
@@ -361,5 +523,177 @@ function sleep1Seconds() {
     margin-right: 0;
     margin-bottom: 10px;
   }
+}
+
+.dialog-container {
+  border-radius: 16px;
+  overflow: hidden;
+  background: linear-gradient(135deg, #f5f7fa 0%, #e4e7ed 100%);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.1);
+}
+
+.dialog-header {
+  background: linear-gradient(to right, #4b6cb7, #182848);
+  color: white;
+  padding: 20px;
+  display: flex;
+  align-items: center;
+  gap: 15px;
+  
+  i {
+    font-size: 28px;
+  }
+  
+  h2 {
+    font-weight: 600;
+    font-size: 22px;
+  }
+}
+
+.dialog-content {
+  padding: 30px;
+  text-align: center;
+}
+
+.status-container {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 20px;
+  margin-bottom: 30px;
+}
+
+.status-icon {
+  width: 60px;
+  height: 60px;
+  border-radius: 50%;
+  background: linear-gradient(to bottom right, #ff416c, #ff4b2b);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  
+  i {
+    font-size: 28px;
+    color: white;
+  }
+}
+
+.status-text {
+  text-align: left;
+  
+  h3 {
+    font-size: 18px;
+    font-weight: 600;
+    margin-bottom: 5px;
+    color: #333;
+  }
+  
+  p {
+    color: #666;
+    font-size: 14px;
+  }
+}
+
+.device-graphic {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 40px;
+  margin: 30px 0;
+  position: relative;
+}
+
+.keyboard-icon, .computer-icon {
+  width: 80px;
+  height: 80px;
+  border-radius: 16px;
+  background: linear-gradient(to right, #8e9eab, #eef2f3);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  
+  i {
+    font-size: 40px;
+    color: #4b6cb7;
+  }
+}
+
+.connection-line {
+  width: 100px;
+  height: 4px;
+  background: linear-gradient(to right, #8e9eab, #4b6cb7, #8e9eab);
+  position: relative;
+  
+  &::before {
+    content: "";
+    position: absolute;
+    top: -4px;
+    left: 0;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: #ff4b2b;
+    animation: pulse 1.5s infinite;
+  }
+}
+
+.scanning-indicator {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  margin: 20px 0;
+  color: #4b6cb7;
+  font-size: 14px;
+}
+
+.dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #4b6cb7;
+  animation: bounce 1.5s infinite;
+}
+
+.scan-text {
+  margin-left: 10px;
+}
+
+.action-buttons {
+  margin: 25px 0;
+}
+
+.connect-button {
+  min-width: 200px;
+  height: 50px;
+  font-size: 16px;
+  font-weight: 600;
+  border-radius: 12px;
+}
+
+.help-text {
+  color: #666;
+  font-size: 14px;
+  line-height: 1.6;
+  
+  a {
+    color: #4b6cb7;
+    text-decoration: none;
+    font-weight: 500;
+    
+    &:hover {
+      text-decoration: underline;
+    }
+  }
+}
+
+@keyframes pulse {
+  0%, 100% { opacity: 0.3; transform: scale(0.8); }
+  50% { opacity: 1; transform: scale(1.1); }
+}
+
+@keyframes bounce {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-10px); }
 }
 </style>

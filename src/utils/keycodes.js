@@ -106,6 +106,7 @@ const keycodeLabels = {
     "KC_UP": "↑",
     
     // 功能键
+    "KC_Menu": "Menu",
     "KC_APPLICATION": "Menu",
     "KC_LCTRL": "LCtrl",
     "KC_LSHIFT": "LShift",
