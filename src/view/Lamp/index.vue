@@ -1,6 +1,5 @@
 <template>
   <div class="lighting-container">
-    <!-- 灯光模式选择 -->
     <div class="lighting-section">
       <el-card class="lighting-card">
         <template #header>
@@ -16,6 +15,7 @@
             :key="mode.value"
             class="mode-item"
             :class="{ 'active': currentMode === mode.value }"
+            :data-mode="mode.value"
             @click="changeLightingMode(mode.value)"
           >
             <div class="mode-preview" :style="getModePreviewStyle(mode.value)">
@@ -84,6 +84,17 @@
             />
           </div>
         </div>
+        <div class="lighting-actions">
+          <el-button 
+            type="primary" 
+            @click="saveAndApplySettings"
+            :loading="isSaving"
+            class="save-button"
+          >
+            <i class="el-icon-check"></i>
+            <span>保存并应用</span>
+          </el-button>
+        </div>
       </el-card>
     </div>
   </div>
@@ -97,7 +108,7 @@ import useUserStore from '@/stores/useUserStore'
 const useUserstore = useUserStore()
 
 const lightingModes = [
-  { value: 'off', label: '关闭模式', icon: 'el-icon-switch-button', data: 0x0000 },
+  { value: 'off', label: '关闭灯光', icon: 'el-icon-switch-button', data: 0x0000 },
   { value: 'static', label: '单色静态', icon: 'el-icon-turn-off', data: 0x0002 },
   { value: 'gradient', label: '纵向彩色渐变', icon: 'el-icon-data-analysis', data: 0x0004 },
   { value: 'breathing1', label: '呼吸模式一', icon: 'el-icon-wind-power', data: 0x0006 },
@@ -138,6 +149,29 @@ onMounted(() => {
   fetchRGBInfo()
   fetchCurrentSettings()
 })
+
+const saveAndApplySettings = async () => {
+  try {
+    // 首先发送当前的灯光设置命令
+    await sendLightingCommand()
+    
+    // 然后发送保存命令 09 00 00
+    const saveCommand = new Uint8Array(32)
+    saveCommand.fill(0)
+    saveCommand[0] = 0x09  // 保存命令
+    saveCommand[1] = 0x00  // 00
+    saveCommand[2] = 0x00  // 00
+    
+    await useUserstore.hidDevice.sendReport(0x0, saveCommand)
+    
+    // 显示保存成功消息
+    ElMessage.success('灯光设置已保存成功')
+    
+  } catch (error) {
+    console.error('保存设置失败:', error)
+    ElMessage.error(`保存设置失败: ${error.message}`)
+  }
+}
 
 // 获取RGB信息
 const fetchRGBInfo = async () => {
@@ -349,8 +383,10 @@ const getModePreviewStyle = (mode) => {
   const styles = {
     off: { 
       background: '#000000', 
-      border: '1px solid #606266',
-      boxShadow: 'inset 0 0 10px rgba(255,255,255,0.1)'
+      border: '2px solid #ff4d4f',
+      boxShadow: 'inset 0 0 10px rgba(255,77,79,0.3)',
+      position: 'relative',
+      overflow: 'hidden'
     },
     static: { 
       background: globalColor.value,
@@ -474,7 +510,6 @@ const hsvToHex = (h, s, v) => {
 </script>
 
 <style scoped>
-/* 保持原有的样式不变 */
 .lighting-container {
   margin: 0 auto;
   padding: 10px;
@@ -485,6 +520,7 @@ const hsvToHex = (h, s, v) => {
 }
 
 .lighting-card {
+  background-color: #121212;
   border-radius: 8px;
   transition: all 0.3s;
 }
@@ -494,6 +530,7 @@ const hsvToHex = (h, s, v) => {
 }
 
 .card-header {
+  color: #FDFDFD;
   display: flex;
   align-items: center;
   font-weight: bold;
@@ -551,6 +588,7 @@ const hsvToHex = (h, s, v) => {
 }
 
 .mode-name {
+  color: #FDFDFD;
   font-size: 14px;
   text-align: center;
   height: 32px;
@@ -578,7 +616,7 @@ const hsvToHex = (h, s, v) => {
   display: flex;
   align-items: center;
   font-size: 14px;
-  color: #606266;
+  color: #FDFDFD;
 }
 
 .setting-label i {
@@ -595,6 +633,40 @@ const hsvToHex = (h, s, v) => {
 .setting-slider {
   width: 95%;
 }
+
+
+.lighting-actions {
+  display: flex;
+  justify-content: center;
+  padding: 10px;
+  height: 5vh;
+  border-top: 1px solid #2a2a2a;
+  /* margin-top: 10px; */
+}
+
+.save-button {
+  min-width: 140px;
+  height: 40px;
+  font-size: 16px;
+  background: linear-gradient(135deg, #409EFF, #67C23A);
+  border: none;
+  border-radius: 6px;
+  transition: all 0.3s ease;
+}
+
+.save-button:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 4px 12px rgba(64, 158, 255, 0.4);
+}
+
+.save-button:active {
+  transform: translateY(0);
+}
+
+.save-button i {
+  margin-right: 8px;
+}
+
 /* 动画效果 */
 @keyframes pulse {
   0% { opacity: 0.5; }
@@ -716,5 +788,30 @@ const hsvToHex = (h, s, v) => {
     background-size: 100% 100%;
     opacity: 0.8;
   }
+}
+
+.mode-item[data-mode="off"] .mode-preview::before,
+.mode-item[data-mode="off"] .mode-preview::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 70px;
+  height: 8px;
+  background: #ff4d4f;
+  border-radius: 4px;
+  box-shadow: 0 0 10px rgba(255, 77, 79, 0.8);
+}
+
+.mode-item[data-mode="off"] .mode-preview::before {
+  transform: translate(-50%, -50%) rotate(45deg);
+}
+
+.mode-item[data-mode="off"] .mode-preview::after {
+  transform: translate(-50%, -50%) rotate(-45deg);
+}
+
+.mode-item[data-mode="off"] .mode-icon {
+  display: none;
 }
 </style>

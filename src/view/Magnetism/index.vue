@@ -2,7 +2,7 @@
   <div class="keyboard-tester" tabindex="0">
     <div class="under">
       <div class="nav">
-        <span>层</span>
+        <span>层数</span>
         <el-select v-model="tier" placeholder="Select" class="nav_Select">
           <el-option
             v-for="item in maxtier"
@@ -30,6 +30,7 @@
               height: key.height + 'px',
               '--row-span': key.isTall ? 2 : 1,
               'background-color': getKeyColor(key),
+              'margin-left': key.marginLeft + 'px',
               'margin-right': keyIndex === row.length - 1 ? '0' : '4px'
             }"
             draggable="true"
@@ -144,10 +145,11 @@
             <h3>选择轴体类型</h3>
             <pre>校准步骤：
 1.需校准操作请先点击【开始校准】按钮，等待约5S
-2.对需校准的按键以平时正常的按键力度按到底部并进行按键晃动，直到按键显示绿色时说明校准成功
-3. 对需要校准的按键全部校准OK后点击【保存校准】
-惫注¡
-若按校准步骤2未校准成功的按键，可逐步增加按压力度并进行按键晃动，直到按键变绿色校准成功。</pre>
+2.对需校准的按键以平时正常的按键力度按到底部并进行轻微按键晃动并等待，直到按键显示绿色时说明校准成功再抬起
+3.对需要校准的按键全部校准OK后点击【保存校准】
+惫注：
+1.若按校准步骤2未校准成功的按键，可逐步增加按压力度并进行按键晃动并保持一直按着键，直到按键变绿色校准成功。
+2.手指保持按键的时间越长，按键的底部数据变化越小时，校准效果越好。</pre>
           </div>
           <button        
             class="calibration-button" 
@@ -263,13 +265,15 @@
                   </svg>
                   <div class="concave-points-container">
                     <div 
+                      style="margin-top: 20px; margin-left: 80px;"
                       :class="['concave-point', 'point-top-left', { 'active': isPointActive(0) }]"
-                      @mousedown="startConcaveDrawing($event, 0)"
-                      @drop="onConcaveDrop($event, 0)"
-                      @dragover.prevent
-                      @mouseup="stopDrawing"
                     >
-                      <div class="point-circle" :style="{ backgroundColor: getCircleColor(0) }">
+                      <div class="point-circle" 
+                        @mousedown="startConcaveDrawing($event, 0)"
+                        @drop="onConcaveDrop($event, 0)"
+                        @dragover.prevent
+                        @mouseup="stopDrawing"
+                      :style="{ backgroundColor: getCircleColor(0) }">
                         <div v-if="selectedKey[0].value" class="key-value-display">
                           {{ selectedKey[0].value }}
                         </div>
@@ -280,13 +284,15 @@
                       <div class="point-label" style="margin-top: -30px; margin-left: -90px;">↓ 0.4mm</div>
                     </div>
                     <div 
+                      style="margin-bottom: 70px; margin-left: 80px;"
                       :class="['concave-point', 'point-bottom-left', { 'active': isPointActive(1) }]"
-                      @mousedown="startConcaveDrawing($event, 1)"
-                      @drop="onConcaveDrop($event, 1)"
-                      @dragover.prevent
-                      @mouseup="stopDrawing"
                     >
-                      <div class="point-circle" :style="{ backgroundColor: getCircleColor(1) }">
+                      <div class="point-circle"
+                        @mousedown="startConcaveDrawing($event, 1)"
+                        @drop="onConcaveDrop($event, 1)"
+                        @dragover.prevent
+                        @mouseup="stopDrawing"
+                      :style="{ backgroundColor: getCircleColor(1) }">
                         <div v-if="selectedKey[1].value" class="key-value-display">
                           {{ selectedKey[1].value }}
                         </div>
@@ -297,13 +303,15 @@
                       <div class="point-label" style="margin-top: -30px; margin-left: -90px;">↓ 2.9mm</div>
                     </div>
                     <div 
+                      style="margin-bottom: 70px; margin-right: 30px;"
                       :class="['concave-point', 'point-bottom-right', { 'active': isPointActive(2) }]"
-                      @mousedown="startConcaveDrawing($event, 2)"
-                      @drop="onConcaveDrop($event, 2)"
-                      @dragover.prevent
-                      @mouseup="stopDrawing"
                     >
-                      <div class="point-circle" :style="{ backgroundColor: getCircleColor(2) }">
+                      <div class="point-circle"
+                        @mousedown="startConcaveDrawing($event, 2)"
+                        @drop="onConcaveDrop($event, 2)"
+                        @dragover.prevent
+                        @mouseup="stopDrawing"
+                      :style="{ backgroundColor: getCircleColor(2) }">
                         <div v-if="selectedKey[2].value" class="key-value-display">
                           {{ selectedKey[2].value }}
                         </div>
@@ -314,13 +322,14 @@
                       <div class="point-label" style="margin-top: -30px; margin-left: 100px;">↑ 2.9mm</div>
                     </div>
                     <div 
+                      style="margin-top: 20px; margin-right: 30px;"
                       :class="['concave-point', 'point-top-right', { 'active': isPointActive(3) }]"
-                      @mousedown="startConcaveDrawing($event, 3)"
-                      @drop="onConcaveDrop($event, 3)"
-                      @dragover.prevent
-                      @mouseup="stopDrawing"
                     >
-                      <div class="point-circle" :style="{ backgroundColor: getCircleColor(3) }">
+                      <div class="point-circle"
+                          @mousedown="startConcaveDrawing($event, 3)"
+                          @drop="onConcaveDrop($event, 3)"
+                          @dragover.prevent
+                          @mouseup="stopDrawing" :style="{ backgroundColor: getCircleColor(3) }">
                         <div v-if="selectedKey[3].value" class="key-value-display">
                           {{ selectedKey[3].value }}
                         </div>
@@ -724,8 +733,10 @@ const activeTab = ref('switch');
 const axisTypes = ref([
   { id: 16, name: '佳达隆瓷白轴', color: '#FFFFFF' ,max : 3.3},
   { id: 17, name: '佳达隆瓷玉轴', color: '#00FF00' ,max : 3.2},
-  { id: 32, name: 'V2轴', color: '#00FFFF' ,max : 3.1},
+  { id: 32, name: 'V2轴', color: '#00FFFF' ,max : 3.3},
   { id: 33, name: 'V3轴', color: '#FFFF00' ,max: 3.3},
+  { id: 48, name: '迅雷', color: '#FF6B35' ,max : 3.3},
+  { id: 240, name: 'Custom 1', color: '#FFD7FF' ,max: 3.3},
 ]);
 
 const maxRowWidth = computed(() => {
@@ -909,40 +920,59 @@ const changeactiveTab = (tab) => {
 }
 
 // 生成键盘布局
+// 生成键盘布局
 const generateKeyboardLayout = () => {
   const layout = [];
   maxtier.value = useUserstore.maxtier;
   let keyIndex = 0;
   const keyboardData = useUserstore.keyboard;
+  
   keyboardData.layouts?.keymap.forEach((row, rowIndex) => {
     const newRow = [];
-    let currentWidth = baseKeyWidth;
+    let currentMarginLeft = 0;
+    let pendingWidth = baseKeyWidth;
+    let pendingHeight = baseKeyHeight;
+    
     row.forEach(item => {
       if (typeof item === 'string') {
         const matrix = item.split(',').map(Number);
-        const row = matrix[0];
-        const col = matrix[1];
-        const axisInfo = useUserstore.getAxisForKey(row, col);
+        const isTall = pendingHeight > baseKeyHeight;
+        
         newRow.push({
           type: 'key',
-          code: `key-${row}-${col}`,
+          code: `key-${matrix[0]}-${matrix[1]}`,
           matrix: matrix,
-          width: currentWidth,
-          height: baseKeyHeight,
+          width: pendingWidth,
+          height: pendingHeight,
+          isTall: isTall,
+          marginLeft: currentMarginLeft,
+          color: '#444',
           index: keyIndex++,
-          values: [],
-          selected: false,
-          axisType: axisInfo?.id || 0,
-          color: axisInfo?.color || ''
+          values: []
         });
-        currentWidth = baseKeyWidth;
+        
+        // 重置为默认值
+        currentMarginLeft = 0;
+        pendingWidth = baseKeyWidth;
+        pendingHeight = baseKeyHeight;
+      } else if (item.x) {
+        // 处理左边距（空格）
+        currentMarginLeft = item.x * baseKeyWidth;
       } else if (item.w) {
-        currentWidth = item.w * baseKeyWidth;
+        // 处理宽度
+        pendingWidth = item.w * baseKeyWidth;
+      } else if (item.y) {
+        // 处理高度
+        pendingHeight = item.y * baseKeyHeight;
       }
     });
+    
     layout.push(newRow);
   });
+  
   keyboardLayout.value = layout;
+  
+  // 如果已有键位数据，直接更新显示
   if (useUserstore.keymapData && useUserstore.keymapData.length > 0) {
     updateKeyValues();
   }
@@ -1663,12 +1693,12 @@ const generateDisplayKeyboardLayout = () => {
         currentMarginLeft = 0;
         pendingWidth = baseWidth;
         pendingHeight = baseHeight;
-      } else if (item.k) {
-        currentMarginLeft = item.k * baseWidth;
+      } else if (item.x) {
+        currentMarginLeft = item.x * baseWidth;
       } else if (item.w) {
         pendingWidth = item.w * baseWidth;
-      } else if (item.h) {
-        pendingHeight = item.h * baseHeight;
+      } else if (item.y) {
+        pendingHeight = item.y * baseHeight;
       }
     });
     
@@ -1804,6 +1834,8 @@ const applyDks = async () => {
         frame[11 + i*3] = 0x3<<i*2
       }
     }
+    console.log(frame);
+    
     await useUserstore.hidDevice.sendReport(0x0, frame);
     const response = await waitForResponse();
     const keyCode = `key-${row}-${col}`;
@@ -1879,6 +1911,8 @@ const initDks = async () => {
   while(index > 0){
     index--;
     const response = await waitForResponse();
+    console.log(response);
+    
     if(response[2] === 0xfa){
       break;
     }
@@ -2021,6 +2055,7 @@ const handleSegmentHover = (segmentIndex) => {
     drawVerticalConnection(startSegment.value, segmentIndex);
   }
 };
+
 const drawVerticalConnection = (startSeg, endSeg) => {
   const segmentHeight = 100;
   const x = 56; // 调整x坐标（居中在粗直线上）
@@ -2060,119 +2095,145 @@ const updateMatrixFromVerticalLines = () => {
 
 
 
-// 添加从矩阵数据更新凹形线的函数
 const updateConcaveLinesFromMatrix = () => {
   concaveLines.value = [];
   const points = [
-    { x: 100, y: 90 },    // 左上点 (0)
-    { x: 100, y: 230 },   // 左下点 (1)
-    { x: 200, y: 230 },   // 右下点 (2)
-    { x: 200, y: 90 }     // 右上点 (3)
+    { x: 100, y: 50 },    // 左上点 (0)
+    { x: 100, y: 170 },   // 左下点 (1)
+    { x: 200, y: 170 },   // 右下点 (2)
+    { x: 200, y: 50 }     // 右上点 (3)
   ];
+
+  // 检查所有可能的连接
   for (let startPoint = 0; startPoint < 4; startPoint++) {
     for (let endPoint = startPoint + 1; endPoint < 4; endPoint++) {
       if (matrixData.value[startPoint][endPoint]) {
-        if (startPoint === 0 && endPoint === 1) {
-          concaveLines.value.push({
-            x1: points[0].x,
-            y1: points[0].y,
-            x2: points[1].x,
-            y2: points[1].y-45,
-            startPoint: startPoint,
-            endPoint: endPoint,
-            colorIndex: startPoint
-          });
-        } 
-        else if (startPoint === 1 && endPoint === 2) {
-          concaveLines.value.push({
-            x1: points[1].x,
-            y1: points[1].y,
-            x2: points[2].x-45,
-            y2: points[2].y,
-            startPoint: startPoint,
-            endPoint: endPoint,
-            colorIndex: startPoint
-          });
-        } 
-        else if (startPoint === 2 && endPoint === 3) {
-          concaveLines.value.push({
-            x1: points[2].x,
-            y1: points[2].y,
-            x2: points[3].x,
-            y2: points[3].y+35,
-            startPoint: startPoint,
-            endPoint: endPoint,
-            colorIndex: startPoint
-          });
+        console.log("开始的点："+startPoint+"结束的点"+endPoint);
+        switch (true) {
+          case (startPoint === 0 && endPoint === 1):
+            // 左垂直线
+            concaveLines.value.push({
+              x1: points[0].x,
+              y1: points[0].y,
+              x2: points[1].x,
+              y2: points[1].y - 45,
+              startPoint: startPoint,
+              endPoint: endPoint,
+              colorIndex: startPoint
+            });
+            break;
+            
+          case (startPoint === 1 && endPoint === 2):
+            // 下水平线
+            concaveLines.value.push({
+              x1: points[1].x,
+              y1: points[1].y,
+              x2: points[2].x - 45,
+              y2: points[2].y,
+              startPoint: startPoint,
+              endPoint: endPoint,
+              colorIndex: startPoint
+            });
+            break;
+            
+          case (startPoint === 2 && endPoint === 3):
+            // 右垂直线
+            concaveLines.value.push({
+              x1: points[2].x,
+              y1: points[2].y,
+              x2: points[3].x,
+              y2: points[3].y + 35,
+              startPoint: startPoint,
+              endPoint: endPoint,
+              colorIndex: startPoint
+            });
+            break;
+            
+          case (startPoint === 0 && endPoint === 2):
+            // 左上到右下（经过左下）
+            concaveLines.value.push({
+              x1: points[0].x,
+              y1: points[0].y,
+              x2: points[1].x,
+              y2: points[1].y,
+              startPoint: startPoint,
+              endPoint: 1,
+              colorIndex: startPoint
+            });
+            concaveLines.value.push({
+              x1: points[1].x,
+              y1: points[1].y,
+              x2: points[2].x - 45,
+              y2: points[2].y,
+              startPoint: 1,
+              endPoint: endPoint,
+              colorIndex: startPoint
+            });
+            break;
+            
+          case (startPoint === 0 && endPoint === 3):
+            concaveLines.value.push({
+              x1: points[0].x,
+              y1: points[0].y,
+              x2: points[1].x,
+              y2: points[1].y,
+              startPoint: startPoint,
+              endPoint: 1,
+              colorIndex: startPoint
+            });
+            concaveLines.value.push({
+              x1: points[1].x,
+              y1: points[1].y,
+              x2: points[2].x,
+              y2: points[2].y,
+              startPoint: 1,
+              endPoint: 2,
+              colorIndex: startPoint
+            });
+            concaveLines.value.push({
+              x1: points[2].x,
+              y1: points[2].y,
+              x2: points[3].x,
+              y2: points[3].y + 35,
+              startPoint: 2,
+              endPoint: endPoint,
+              colorIndex: startPoint
+            });
+            break;
+            
+          case (startPoint === 1 && endPoint === 3):
+            // 左下到右上（经过右下）
+            concaveLines.value.push({
+              x1: points[1].x,
+              y1: points[1].y,
+              x2: points[2].x,
+              y2: points[2].y,
+              startPoint: startPoint,
+              endPoint: 2,
+              colorIndex: startPoint
+            });
+            concaveLines.value.push({
+              x1: points[2].x,
+              y1: points[2].y,
+              x2: points[3].x,
+              y2: points[3].y + 35,
+              startPoint: 2,
+              endPoint: endPoint,
+              colorIndex: startPoint
+            });
+            break;
         }
-        else if (startPoint === 0 && endPoint === 2) {
-          concaveLines.value.push({
-            x1: points[0].x,
-            y1: points[0].y,
-            x2: points[1].x,
-            y2: points[1].y,
-            startPoint: startPoint,
-            endPoint: 1,
-            colorIndex: startPoint
-          });
-          concaveLines.value.push({
-            x1: points[1].x,
-            y1: points[1].y,
-            x2: points[2].x-45,
-            y2: points[2].y,
-            startPoint: 1,
-            endPoint: endPoint,
-            colorIndex: startPoint
-          });
-        }
-        else if (startPoint === 0 && endPoint === 3) {
-          concaveLines.value.push({
-            x1: points[0].x,
-            y1: points[0].y,
-            x2: points[1].x,
-            y2: points[1].y,
-            startPoint: startPoint,
-            endPoint: 1,
-            colorIndex: startPoint
-          });
-          concaveLines.value.push({
-            x1: points[1].x,
-            y1: points[1].y,
-            x2: points[2].x,
-            y2: points[2].y,
-            startPoint: 1,
-            endPoint: 2,
-            colorIndex: startPoint
-          });
-          concaveLines.value.push({
-            x1: points[2].x,
-            y1: points[2].y,
-            x2: points[3].x,
-            y2: points[3].y+35,
-            startPoint: 2,
-            endPoint: endPoint,
-            colorIndex: startPoint
-          });
-        }
-        else if (startPoint === 1 && endPoint === 3) {
-          concaveLines.value.push({
-            x1: points[1].x,
-            y1: points[1].y,
-            x2: points[2].x,
-            y2: points[2].y,
-            startPoint: 1,
-            endPoint: 2,
-            colorIndex: startPoint
-          });
-          concaveLines.value.push({
-            x1: points[2].x,
-            y1: points[2].y,
-            x2: points[3].x,
-            y2: points[3].y+35,
-            startPoint: 2,
-            endPoint: endPoint,
-            colorIndex: startPoint
-          });
+      }
+    }
+  }
+  
+  // 确保对角线连接时，中间的点也被激活显示
+  for (let i = 0; i < 4; i++) {
+    for (let j = i + 1; j < 4; j++) {
+      if (matrixData.value[i][j]) {
+        // 激活路径上的所有中间点
+        for (let k = i; k <= j; k++) {
+          matrixData.value[k][k] = true;
         }
       }
     }
@@ -2195,23 +2256,11 @@ const onConcaveDrop = (e, index) => {
 const updateMatrixFromStateBytes = (stateBytes) => {
   matrixData.value = Array(4).fill().map(() => Array(4).fill(false));
   for (let virtualKey = 0; virtualKey < 4; virtualKey++) {
-    const bitShift = virtualKey * 2;
-    for (let row = 0; row < 4; row++) {
-      const stateByteIndex = row * 3;
-      if ((stateBytes[stateByteIndex] & (0x3 << bitShift)) !== 0) {
-        matrixData.value[row][row] = true;
-      }
-      if ((stateBytes[stateByteIndex + 1] & (0x3 << bitShift)) !== 0) {
-        for (let endRow = row + 1; endRow < 4; endRow++) {
-          if ((stateBytes[endRow * 3 + 2] & (0x3 << bitShift)) !== 0) {
-            for (let r = row; r <= endRow; r++) {
-              matrixData.value[r][r] = true;
-            }
-            for (let r = row; r < endRow; r++) {
-              matrixData.value[r][r+1] = true;
-            }
-            break;
-          }
+    if(stateBytes[virtualKey*3+1] != 0){
+      for (let row = virtualKey; row < 4; row++) {
+        if(stateBytes[virtualKey*3+1] == stateBytes[row*3+2]){
+          matrixData.value[virtualKey][row] = true;
+          break
         }
       }
     }
@@ -2231,7 +2280,6 @@ onUnmounted(() => {
 });
 const handleMouseMove = (e) => {
   if (isVerticalDrawing.value && startSegment.value !== null) {
-    // 获取鼠标位置并计算悬停的段索引
     const container = document.querySelector('.vertical-matrix-container');
     if (container) {
       const rect = container.getBoundingClientRect();
@@ -2563,11 +2611,13 @@ const handleConcaveMouseMove = (e) => {
 // 绘制凹形连接
 const drawConcaveConnection = (startPoint, endPoint) => {
   const points = [
-    { x: 100, y: 90 },    // 左上点 (0)
-    { x: 100, y: 230 },   // 左下点 (1)
-    { x: 200, y: 230 },  // 右下点 (2)
-    { x: 200, y: 90 }    // 右上点 (3)
+    { x: 100, y: 50 },    // 左上点 (0)
+    { x: 100, y: 170 },   // 左下点 (1)
+    { x: 200, y: 170 },  // 右下点 (2)
+    { x: 200, y: 50 }    // 右上点 (3)
   ];
+  console.log("开始点："+startPoint+"  结束点："+endPoint);
+  
   concaveLines.value = concaveLines.value.filter(line => 
     line.startPoint !== startPoint
   );
@@ -2585,10 +2635,10 @@ const drawConcaveConnection = (startPoint, endPoint) => {
       colorIndex: startPoint
     });
   } 
-  else if (startPoint === 1 && endPoint === 2) {
+  if (startPoint === 1 && endPoint === 2) {
     dksParams.value.stateBytes[3] = 0;
     dksParams.value.stateBytes[4] = 0x0c;
-    dksParams.value.stateBytes[8] = 0x03;
+    dksParams.value.stateBytes[8] = 0x0c;
     concaveLines.value.push({
       x1: points[1].x,
       y1: points[1].y,
@@ -2599,7 +2649,7 @@ const drawConcaveConnection = (startPoint, endPoint) => {
       colorIndex: startPoint
     });
   } 
-  else if (startPoint === 2 && endPoint === 3) {
+  if (startPoint === 2 && endPoint === 3) {
     dksParams.value.stateBytes[6] = 0;
     dksParams.value.stateBytes[7] = 0x30;
     dksParams.value.stateBytes[11] = 0x30;
@@ -2613,9 +2663,12 @@ const drawConcaveConnection = (startPoint, endPoint) => {
       colorIndex: startPoint
     });
   }
-  else if (startPoint === 0 && endPoint === 2) {
+  if (startPoint === 0 && endPoint === 2) {
     dksParams.value.stateBytes[0] = 0;
-    dksParams.value.stateBytes[1] = 0x03;
+    dksParams.value.stateBytes[3] = 0x0c;//加个判断
+    dksParams.value.stateBytes[4] = 0;
+    dksParams.value.stateBytes[5] = 0;
+    dksParams.value.stateBytes[1] = 0x03
     dksParams.value.stateBytes[8] = 0x03;
     concaveLines.value.push({
       x1: points[0].x,
@@ -2636,8 +2689,14 @@ const drawConcaveConnection = (startPoint, endPoint) => {
       colorIndex: startPoint
     });
   }
-  else if (startPoint === 0 && endPoint === 3) {
+  if (startPoint === 0 && endPoint === 3) {
     dksParams.value.stateBytes[0] = 0;
+    dksParams.value.stateBytes[3] = 0x0c;//加个判断
+    dksParams.value.stateBytes[4] = 0;
+    dksParams.value.stateBytes[5] = 0;
+    dksParams.value.stateBytes[6] = 0x30;//加个判断
+    dksParams.value.stateBytes[7] = 0;
+    dksParams.value.stateBytes[8] = 0;
     dksParams.value.stateBytes[1] = 0x03;
     dksParams.value.stateBytes[11] = 0x03;
     concaveLines.value.push({
@@ -2668,10 +2727,13 @@ const drawConcaveConnection = (startPoint, endPoint) => {
       colorIndex: startPoint
     });
   }
-  else if (startPoint === 1 && endPoint === 3) {
+  if (startPoint === 1 && endPoint === 3) {
     dksParams.value.stateBytes[3] = 0;
+    dksParams.value.stateBytes[6] = 0x30;//加个判断
+    dksParams.value.stateBytes[7] = 0;
+    dksParams.value.stateBytes[8] = 0;
     dksParams.value.stateBytes[4] = 0x0c;
-    dksParams.value.stateBytes[11] = 0x03;
+    dksParams.value.stateBytes[11] = 0x0c;
     concaveLines.value.push({
       x1: points[1].x,
       y1: points[1].y,
@@ -3269,7 +3331,7 @@ const handleTglKeyClick = (key) => {
   display: flex;
   flex-direction: column;
   align-items: center;
-  background-color: #f5f5f5;
+  background-color: #121212;
 }
 
 .under{
@@ -3284,6 +3346,11 @@ const handleTglKeyClick = (key) => {
   margin-bottom: -40px;
   flex-wrap: wrap;
   white-space: nowrap;
+  span{
+    font-size: 20px;
+    font-weight: bolder;
+    color: #FDFDFD;
+  }
 }
 
 .keyboard-container {
@@ -3297,12 +3364,14 @@ const handleTglKeyClick = (key) => {
 
 .keyboard-row {
   display: flex;
-  justify-content: center;
+  justify-content: left;
   width: v-bind('maxRowWidth + "px"');
 }
 
 .keyboard-row:last-child {
+  display: flex;
   justify-content: space-between;
+  margin-left: -20px;
   padding: 0 10px;
 }
 
@@ -3310,7 +3379,7 @@ const handleTglKeyClick = (key) => {
   position: relative;
   margin-right: 4px;
   background-color: #f8f8f8;
-  border: 1px solid #ddd;
+  border: 1px solid #a6bfff;
   border-radius: 4px;
   display: flex;
   color: white;
@@ -3346,9 +3415,8 @@ const handleTglKeyClick = (key) => {
   font-size: 10px;
 }
 
-/* 放大上面键盘的字体 */
 .keyboard-container .key-value {
-  font-size: 14px; /* 从10px增加到14px */
+  font-size: 14px;
   margin-top: 2px;
   font-weight: bold;
 }
@@ -3365,12 +3433,8 @@ const handleTglKeyClick = (key) => {
   box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
 }
 
-
-
-
-
-
 .tab-buttons button {
+  user-select: none;
   padding: 10px 20px;
   background-color: transparent;
   color: #ccc;
@@ -3544,7 +3608,7 @@ const handleTglKeyClick = (key) => {
 /* 非RT模式：单个参数样式 */
 .single-param {
   position: absolute;
-  color: #00ff00; /* 绿色字体 */
+  color: #27defe; /* 绿色字体 */
   font-size: 10px; /* 小字体 */
   font-weight: bold;
   text-shadow: 0 0 2px rgba(0, 0, 0, 0.7); /* 添加文字阴影提高可读性 */
@@ -3559,7 +3623,7 @@ const handleTglKeyClick = (key) => {
 /* RT模式：四个参数样式 */
 .multi-param {
   position: absolute;
-  color: #00ff00; /* 绿色字体 */
+  color: #27defe; /* 绿色字体 */
   font-size: 9px; /* 更小的字体 */
   font-weight: bold;
   text-shadow: 0 0 2px rgba(0, 0, 0, 0.7); /* 添加文字阴影提高可读性 */
@@ -3604,7 +3668,7 @@ const handleTglKeyClick = (key) => {
 .calibration-top {
   position: absolute;
   top: 1px;
-  color: #00ff00; /* 绿色字体 */
+  color: #27defe; /* 绿色字体 */
   font-size: 10px;
   font-weight: bold;
   text-shadow: 0 0 2px rgba(0, 0, 0, 0.7);
@@ -3613,7 +3677,7 @@ const handleTglKeyClick = (key) => {
 .calibration-bottom,.dks-indicator {
   position: absolute;
   bottom: 1px;
-  color: #00ff00; /* 绿色字体 */
+  color: #27defe; /* 绿色字体 */
   font-size: 10px;
   font-weight: bold;
   text-shadow: 0 0 2px rgba(0, 0, 0, 0.7);
@@ -3636,7 +3700,7 @@ const handleTglKeyClick = (key) => {
 }
 
 .key.calibrated {
-  background-color: #00ff00 !important; /* 校准成功的绿色 */
+  background-color: #27defe !important; /* 校准成功的绿色 */
 }
 
 .calibration-button {
@@ -4353,15 +4417,18 @@ const handleTglKeyClick = (key) => {
 .line-color-3 { stroke: #6b5b95; }
 
 .concave-points-container {
+  margin-top: 20px;
   position: relative;
   width: 100%;
-  height: 100%;
+  height: 80%;
 }
 
 .concave-point {
+  
+  user-select: none;
   position: absolute;
-  width: 200px;
-  height: 150px;
+  /* width: 200px; */
+  /* height: 150px; */
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -4388,11 +4455,11 @@ const handleTglKeyClick = (key) => {
 
 .bgpage{
   position:absolute;
-  top: 50%;
+  top: 35%;
   left: 50%;
   transform: translate(-50%, -50%);
   width: 50%;
-  height: 70%;
+  height: 60%;
   border: 50px solid #cccccc;
   border-top: none;
   border-radius: 0 0 20px 20px;
@@ -4440,8 +4507,8 @@ const handleTglKeyClick = (key) => {
 
 
 .dks-indicator.highlighted {
-  color: #00ff00 !important;
+  color: #27defe !important;
   font-weight: bold;
-  text-shadow: 0 0 10px #00ff00, 0 0 20px #00ff00, 0 0 30px #00aaff, 0 0 40px #00ff00;
+  text-shadow: 0 0 10px #27defe, 0 0 20px #27defe, 0 0 30px #00aaff, 0 0 40px #27defe;
 }
 </style>

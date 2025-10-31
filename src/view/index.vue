@@ -112,7 +112,7 @@
           </div>
           
           <div class="help-text">
-            <p>确保您的键盘已通过USB连接，并且驱动程序已正确安装。</p>
+            <p>确保您的键盘已通过USB连接，并且驱动程序已正确安装或是将浏览器的版本升至最新版。</p>
             <p>如果遇到问题，请联系开发人员</p>
           </div>
         </div>
@@ -415,7 +415,7 @@ function sleep1Seconds() {
     border-top: 3px solid #fdfdfd;
     margin-top: 20px;
     width: 100%;
-    background-color: #3a3232;
+    background-color: #121212;
 }
 
 

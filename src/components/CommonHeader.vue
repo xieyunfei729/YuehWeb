@@ -3,7 +3,7 @@
         <div class="l-content">
             <div class="log">
                 <img src="@/assets/大模型.png" alt="">
-                <h2>磁轴键盘调试界面</h2>
+                <h2>磁轴键盘</h2>
             </div>
         </div>
         <div class="r-content">
@@ -70,7 +70,7 @@ onMounted(() => {
 
 <style lang="less" scoped>
 .header{
-    background-color: #3a3232;
+    background-color: #121212;
     display: flex;
     justify-content: space-between;
     align-items: center;
@@ -112,6 +112,7 @@ onMounted(() => {
 }
 
 .tags {
+user-select: none;
   padding: 5px 5px;
   display: flex;
   width: 100%;

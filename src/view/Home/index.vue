@@ -2,7 +2,7 @@
   <div class="keyboard-tester" tabindex="0">
     <div class="under">
       <div class="nav">
-        <span>层</span>
+        <span>层数</span>
         <el-select v-model="tier" placeholder="Select" class="nav_Select">
           <el-option
             v-for="item in maxtier"
@@ -11,13 +11,6 @@
             :value="item-1"
           />
         </el-select>        
-        <!-- 状态显示 -->
-        <div class="remap-status">
-          <span>
-            <!-- 选中上下两个地方的键位即可替换键位 -->
-          </span>
-          
-        </div>
       </div>
       <div class="keyboard-container">
         <div v-for="(row, rowIndex) in keyboardLayout" :key="rowIndex" class="keyboard-row">
@@ -35,6 +28,7 @@
               height: key.height + 'px',
               '--row-span': key.isTall ? 2 : 1,
               'background-color': key.color,
+              'margin-left': key.marginLeft + 'px',
               'margin-right': keyIndex === row.length - 1 ? '0' : '4px'
             }"
           >
@@ -49,7 +43,7 @@
     <div class="status">
       <div class="seleters">
         <div class="radio-group">
-          <el-radio-group v-model="currentDisplayLayout" size="small">
+          <el-radio-group v-model="currentDisplayLayout" size="small" class="vertical-radio-group">
             <el-radio-button label="main">主键盘</el-radio-button>
             <el-radio-button label="function">功能键</el-radio-button>
           </el-radio-group>
@@ -184,12 +178,12 @@ const generateDisplayKeyboardLayout = () => {
         currentMarginLeft = 0;
         pendingWidth = baseWidth;
         pendingHeight = baseHeight;
-      } else if (item.k) {
-        currentMarginLeft = item.k * baseWidth;
+      } else if (item.x) {
+        currentMarginLeft = item.x * baseWidth;
       } else if (item.w) {
         pendingWidth = item.w * baseWidth;
-      } else if (item.h) {
-        pendingHeight = item.h * baseHeight;
+      } else if (item.y) {
+        pendingHeight = item.y * baseHeight;
       }
     });
     
@@ -263,8 +257,6 @@ const remapKey = async () => {
   }
 };
 
-
-
 const getKeycodeDisplayValue = (keycode) => {
   try {
     const name = getKeycodeName(keycode);
@@ -277,7 +269,7 @@ const getKeycodeDisplayValue = (keycode) => {
 const maxRowWidth = computed(() => {
   let max = 0;
   keyboardLayout.value.forEach(row => {
-    const rowWidth = row.reduce((sum, key) => sum + key.width + 4, 0);
+    const rowWidth = row.reduce((sum, key) => sum + key.width + (key.marginLeft || 0) + 4, 0);
     if (rowWidth > max) max = rowWidth;
   });
   return max + 15;
@@ -294,7 +286,6 @@ watch(() => useUserstore.keyboard, (newVal) => {
     }
   }
 });
-
 
 onMounted(() => {
   if (useUserstore.keyboard) {
@@ -317,31 +308,48 @@ const generateKeyboardLayout = () => {
   const layout = [];
   maxtier.value = useUserstore.maxtier;
   let keyIndex = 0;
-  
-  // 使用 store 中的键盘布局数据
   const keyboardData = useUserstore.keyboard;
   
   keyboardData.layouts?.keymap.forEach((row, rowIndex) => {
     const newRow = [];
     let currentWidth = baseKeyWidth;
+    let currentHeight = baseKeyHeight;
+    let currentMarginLeft = 0;
+    
     row.forEach(item => {
       if (typeof item === 'string') {
         const matrix = item.split(',').map(Number);
+        const isTall = currentHeight > baseKeyHeight;
+        
         newRow.push({
           type: 'key',
           code: `key-${matrix[0]}-${matrix[1]}`,
           matrix: matrix,
           width: currentWidth,
-          height: baseKeyHeight,
+          height: currentHeight,
+          isTall: isTall,
+          marginLeft: currentMarginLeft,
           color: '#444',
           index: keyIndex++,
           values: []
         });
+        
+        // 重置为默认值
         currentWidth = baseKeyWidth;
+        currentHeight = baseKeyHeight;
+        currentMarginLeft = 0;
+      } else if (item.x) {
+        // 处理左边距
+        currentMarginLeft = item.x * baseKeyWidth;
       } else if (item.w) {
+        // 处理宽度
         currentWidth = item.w * baseKeyWidth;
+      } else if (item.y) {
+        // 处理高度
+        currentHeight = item.y * baseKeyHeight;
       }
     });
+    
     layout.push(newRow);
   });
   
@@ -459,7 +467,6 @@ const waitForDeviceResponse = (timeout) => {
     useUserstore.hidDevice.addEventListener('inputreport', handler);
   });
 };
-
 </script>
 
 <style scoped>
@@ -470,7 +477,7 @@ const waitForDeviceResponse = (timeout) => {
   display: flex;
   flex-direction: column;
   align-items: center;
-  background-color: #f5f5f5;
+  background-color: #121212;
   /* border-radius: 10px; */
 }
 
@@ -486,16 +493,10 @@ const waitForDeviceResponse = (timeout) => {
   margin-bottom: -40px;
   flex-wrap: wrap;
   white-space: nowrap;
-}
-
-.remap-status {
-  padding-top: 20px;
-  font-size: 18px;
-  color: #202020;
-  display: flex;
   span{
-    font-size: 18px;
+    font-size: 20px;
     font-weight: bolder;
+    color: #FDFDFD;
   }
 }
 
@@ -510,7 +511,7 @@ const waitForDeviceResponse = (timeout) => {
 
 .keyboard-row {
   display: flex;
-  justify-content: center;
+  justify-content: left;
   width: v-bind('maxRowWidth + "px"');
 }
 .keyboard-row_under {
@@ -522,7 +523,9 @@ const waitForDeviceResponse = (timeout) => {
 }
 
 .keyboard-row:last-child {
+  display: flex;
   justify-content: space-between;
+  margin-left: -20px;
   padding: 0 10px;
 }
 
@@ -530,7 +533,7 @@ const waitForDeviceResponse = (timeout) => {
   position: relative;
   margin-right: 4px;
   background-color: #f8f8f8;
-  border: 1px solid #ddd;
+  border: 1px solid #a6bfff;
   border-radius: 4px;
   display: flex;
   color: white;
@@ -588,8 +591,9 @@ const waitForDeviceResponse = (timeout) => {
   justify-content: center;
   gap: 2px;
   margin-top: 20px;
+  border-top: 4px #ccc solid;
   padding: 15px;
-  background-color: #333;
+  background-color: #121212;
   color: white;
   width: 100%;
   box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
@@ -607,7 +611,7 @@ const waitForDeviceResponse = (timeout) => {
 
 .radio-group {
   display: flex;
-  flex-direction: column;
+  flex-direction: row;
   gap: 12px;
 }
 
@@ -640,7 +644,7 @@ const waitForDeviceResponse = (timeout) => {
 }
 
 .keyboard-display .key.active {
-  background-color: #e6f7ff;
+  background-color: #a6bfff;
   border-color: #91d5ff;
 }
 
@@ -651,5 +655,30 @@ const waitForDeviceResponse = (timeout) => {
 .keyboard-display .key-value {
   font-size: 10px;
   color: #333;
+}
+
+.vertical-radio-group {
+  display: flex;
+  flex-direction: column;
+}
+
+.radio-group :deep(.el-radio-button__inner) {
+  width: 100%;
+  text-align: center;
+  background-color: #FDFDFD; /* 未选中时的灰色背景 */
+  color: #91d5ff; /* 未选中时的白色文字 */
+  border: 1px solid #FDFDFD;
+}
+
+.radio-group :deep(.el-radio-button__original-radio:checked + .el-radio-button__inner) {
+  background-color: #91d5ff; /* 选中时的白色背景 */
+  color: #FDFDFD; /* 选中时的灰色文字 */
+  border-color: #91d5ff;
+  box-shadow: none;
+}
+
+.radio-group :deep(.el-radio-button__inner:hover) {
+  background-color: #47b3f6; /* 悬停时的稍亮灰色 */
+  color: white;
 }
 </style>

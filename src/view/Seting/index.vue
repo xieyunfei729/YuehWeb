@@ -7,7 +7,6 @@
 
     <!-- 设置主区域 -->
     <div class="settings-main">
-      <!-- 声音设置卡片 -->
       <el-card class="setting-card">
         <template #header>
           <div class="card-header">
@@ -36,7 +35,7 @@
           <el-tag :type="!useUserstore.isConnecting ? 'success' : 'danger'">
             {{ !useUserstore.isConnecting ? '已连接' : '未连接' }}
           </el-tag>
-          <span v-if="!useUserstore.isConnecting" class="device-info">
+          <span style="color: #FDFDFD; margin-left: 10px;" v-if="!useUserstore.isConnecting" class="device-info">
             {{ useUserstore.keyboard.name }}
           </span>
         </div>
@@ -56,7 +55,7 @@
 
 
       <!-- 其他设置卡片 -->
-      <el-card class="get-config">
+      <el-card class="setting-card">
 
       <el-button type="success" @click="downloadYkmFile()">下载上位机文件</el-button>
         <template #header>
@@ -817,23 +816,6 @@ const waitForSpecificResponse = (timeout) => {
   });
 };
 
-// 保存设置
-const saveSettings = () => {
-  // keyboard.saveSettings()
-  ElMessage.success('设置已保存')
-}
-
-// 重置设置
-const resetSettings = () => {
-  ElMessageBox.confirm('确定要恢复默认设置吗?', '提示', {
-    confirmButtonText: '确定',
-    cancelButtonText: '取消',
-    type: 'warning'
-  }).then(() => {
-    keyboard.resetSettings()
-    ElMessage.success('已恢复默认设置')
-  })
-}
 
 function sleep1Seconds() {
   return new Promise(resolve => {
@@ -846,21 +828,22 @@ function sleep1Seconds() {
 
 <style scoped>
 .settings-container {
-  max-width: 1000px;
+  background-color: #121212;
+  height: 82vh;
+  max-width: 70%;
   margin: 0 auto;
   padding: 20px;
-  background-color: #f5f7fa;
   border-radius: 8px;
-  box-shadow: 0 2px 12px 0 rgba(0, 0, 0, 0.1);
 }
 
 .settings-header {
+  background-color: #121212;
   margin-bottom: 20px;
   text-align: center;
 }
 
 .settings-header h2 {
-  color: #303133;
+  color: #FDFDFD;
   font-size: 24px;
   display: flex;
   align-items: center;
@@ -880,6 +863,7 @@ function sleep1Seconds() {
 }
 
 .setting-card {
+  background-color: #121212;
   border-radius: 8px;
   box-shadow: 0 1px 6px rgba(0, 0, 0, 0.1);
 }
@@ -890,6 +874,7 @@ function sleep1Seconds() {
   align-items: center;
   font-weight: bold;
   font-size: 16px;
+  color: #FDFDFD;
 }
 
 .card-header i {
@@ -907,7 +892,7 @@ function sleep1Seconds() {
 .setting-item .label {
   min-width: 100px;
   margin-right: 10px;
-  color: #606266;
+  color: #FDFDFD;
 }
 
 .settings-footer {
