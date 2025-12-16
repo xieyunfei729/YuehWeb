@@ -105,6 +105,7 @@ import { ref, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import useUserStore from '@/stores/useUserStore'
 
+
 const useUserstore = useUserStore()
 
 const lightingModes = [
@@ -152,19 +153,13 @@ onMounted(() => {
 
 const saveAndApplySettings = async () => {
   try {
-    // 首先发送当前的灯光设置命令
     await sendLightingCommand()
-    
-    // 然后发送保存命令 09 00 00
     const saveCommand = new Uint8Array(32)
     saveCommand.fill(0)
     saveCommand[0] = 0x09  // 保存命令
     saveCommand[1] = 0x00  // 00
     saveCommand[2] = 0x00  // 00
-    
     await useUserstore.hidDevice.sendReport(0x0, saveCommand)
-    
-    // 显示保存成功消息
     ElMessage.success('灯光设置已保存成功')
     
   } catch (error) {
@@ -178,7 +173,6 @@ const fetchRGBInfo = async () => {
   if (!useUserstore.hidDevice || !useUserstore.hidDevice.opened) {
     return
   }
-
   try {
     const command = new Uint8Array(32)
     command.fill(0)
@@ -186,12 +180,8 @@ const fetchRGBInfo = async () => {
     command[1] = 0x40
 
     await useUserstore.hidDevice.sendReport(0x0, command)
-    
-    // 等待响应
     const response = await waitForDeviceResponse(1000)
-    
     if (response && response.length >= 4) {
-      // 解析RGB版本和最大亮度
       rgbVersion.value = (response[3] << 8) | response[2]
       maxBrightness.value = response[4] || 255
     }
@@ -206,32 +196,19 @@ const fetchCurrentSettings = async () => {
     const command = new Uint8Array(32)
     command.fill(0)
     command[0] = 0x08
-    command[1] = 0x41
-
+    command[1] = 0x4
     await useUserstore.hidDevice.sendReport(0x0, command)
-    
-    // 等待响应
     const response = await waitForDeviceResponse(1000)
-    
     if (response && response.length >= 8) {
-      // 解析当前设置
       const mode = (response[3] << 8) | response[2]
       const matchedMode = lightingModes.find(m => m.data === mode)
       if (matchedMode) {
         currentMode.value = matchedMode.value
       }
-      
-      // 速度 (0-255 -> 1-100)
-      // 修改映射公式：0-255 线性映射到 1-100
       effectSpeed.value = Math.round((response[4] / 255) * 99) + 1
-
       hue.value = response[5]
       saturation.value = response[6]
-      
-      // 亮度 (0-255 -> 0-100%)
       globalBrightness.value = Math.round((response[7] / 255) * 100) || 80
-      
-      // 更新颜色选择器显示
       updateColorPicker()
     }
   } catch (error) {
@@ -315,32 +292,52 @@ const updateLightingSettings = async () => {
 
 // 发送灯光控制命令
 const sendLightingCommand = async () => {
-  try {
-    const command = new Uint8Array(32)
-    command.fill(0)
-    command[0] = 0x07
-    command[1] = 0x41
-    const currentModeData = lightingModes.find(m => m.value === currentMode.value)?.data || 0
-    command[2] = currentModeData & 0xFF         // 模式低字节
-    command[3] = (currentModeData >> 8) & 0xFF   // 模式高字节
-    command[4] = Math.round((effectSpeed.value - 1) * (255 / 99))
-    command[5] = hue.value       // 色相 (0-255)
-    command[6] = saturation.value // 饱和度 (0-255)
-    command[7] = Math.round((globalBrightness.value / 100) * 255)
-    for (let i = 8; i < 32; i++) {
-      command[i] = 0x00
+  return new Promise(async (resolve, reject) => {
+    try {
+      const command = new Uint8Array(32)
+      command.fill(0)
+      command[0] = 0x07
+      command[1] = 0x41
+      const currentModeData = lightingModes.find(m => m.value === currentMode.value)?.data || 0
+      command[2] = currentModeData & 0xFF         // 模式低字节
+      command[3] = (currentModeData >> 8) & 0xFF   // 模式高字节
+      command[4] = Math.round((effectSpeed.value - 1) * (255 / 99))
+      command[5] = hue.value       // 色相 (0-255)
+      command[6] = saturation.value // 饱和度 (0-255)
+      command[7] = Math.round((globalBrightness.value / 100) * 255)
+      for (let i = 8; i < 32; i++) {
+        command[i] = 0x00
+      }
+      const currentModeLabe = lightingModes.find(m => m.value === currentMode.value)?.label || 0
+      console.log("设置为"+currentModeLabe+"效果")
+      console.log(command)
+      
+      await useUserstore.hidDevice.sendReport(0x0, command)
+      resolve()
+    } catch (error) {
+      console.error('发送灯光设置失败:', error)
+      reject(error)
     }
-    await useUserstore.hidDevice.sendReport(0x0, command)
-  } catch (error) {
-    console.error('发送灯光设置失败:', error)
-    ElMessage.error(`发送灯光设置失败: ${error.message}`)
-  }
+  })
 }
 
 // 模式变更
-const changeLightingMode = (mode) => {
+const changeLightingMode = async (mode) => {
   currentMode.value = mode
-  updateLightingSettings()
+  if (mode !== 'off' && mode !== 'static') {
+    const redColor = '#FF0000'
+    globalColor.value = redColor
+    const rgb = hexToRgb(redColor)
+    if (rgb) {
+      const hsv = rgbToHsv255(rgb.r, rgb.g, rgb.b)
+      hue.value = hsv.h
+      saturation.value = hsv.s
+    }
+    effectSpeed.value = 60
+    await updateLightingSettings()
+  } else {
+    await updateLightingSettings()
+  }
 }
 
 const rgbToHsv255 = (r, g, b) => {

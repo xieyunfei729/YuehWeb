@@ -22,6 +22,7 @@ const useUserStore = defineStore('User',{
     isConnecting: true,
     keyboard: "",
     showFirmwareDialog: false,
+    Project: '',
   }),
   actions:{
     reset() {

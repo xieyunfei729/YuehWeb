@@ -11,12 +11,49 @@
         <template #header>
           <div class="card-header">
             <i class="el-icon-headset"></i>
-            <span>系统</span>
+            <span>设备信息</span>
           </div>
         </template>
 
         <div class="setting-item">
-          
+          <!-- 设备信息显示 -->
+          <div class="device-info-section" v-if="deviceInfo">
+            <div class="info-grid">
+              <div class="info-item">
+                <span class="info-label">VID:</span>
+                <span class="info-value">{{ formatHex(deviceInfo.vid) }}</span>
+              </div>
+              <div class="info-item">
+                <span class="info-label">PID:</span>
+                <span class="info-value">{{ formatHex(deviceInfo.pid) }}</span>
+              </div>
+              <div class="info-item">
+                <span class="info-label">设备类型:</span>
+                <span class="info-value">{{ deviceInfo.deviceType }}</span>
+              </div>
+              <div class="info-item">
+                <span class="info-label">三模芯片:</span>
+                <span class="info-value">{{ deviceInfo.wirelessChip }}</span>
+              </div>
+              <div class="info-item">
+                <span class="info-label">MCU:</span>
+                <span class="info-value">{{ deviceInfo.mcu }}</span>
+              </div>
+              <div class="info-item">
+                <span class="info-label">硬件版本:</span>
+                <span class="info-value">{{ deviceInfo.hardwareVersion }}</span>
+              </div>
+              <div class="info-item">
+                <span class="info-label">软件版本:</span>
+                <span class="info-value">{{ deviceInfo.softwareVersion }}</span>
+              </div>
+            </div>
+          </div>
+          <div v-else class="no-device-info">
+            <el-empty description="未获取到设备信息" :image-size="80">
+              <el-button type="primary" @click="refreshDeviceInfo">刷新设备信息</el-button>
+            </el-empty>
+          </div>
         </div>
       </el-card>
 
@@ -150,6 +187,14 @@
               <span class="label">构建日期:</span>
               <span class="value">{{ firmwareBuildDate }}</span>
             </div>
+            <div class="info-item">
+              <span class="label">设备兼容性:</span>
+              <el-tag :type="firmwareValidated ? 'success' : 'danger'" size="small">
+                <el-icon v-if="firmwareValidated"><success-filled /></el-icon>
+                <el-icon v-else><circle-close-filled /></el-icon>
+                {{ firmwareValidated ? '兼容' : '不兼容' }}
+              </el-tag>
+            </div>
             <div class="info-item" v-if="firmwareValidated">
               <el-tag type="success" size="small">
                 <el-icon><success-filled /></el-icon>
@@ -244,7 +289,7 @@
       </el-button>
       
       <el-button 
-        v-if="currentStep === 1 && selectedFirmware" 
+        v-if="currentStep === 1 && selectedFirmware && firmwareValidated" 
         type="primary" 
         @click="setBootloader"
         :loading="stepLoading"
@@ -303,14 +348,12 @@
 </template>
 
 <script setup>
-import { ref, computed, watch } from 'vue'
-import { ElMessage, ElMessageBox } from 'element-plus'
-import { useKeyboardStore } from '@/stores/keyboardStore'
+import { ref, watch,onMounted } from 'vue'
+import { ElMessage } from 'element-plus'
 import { JosnGet } from "@/api/josnget";
 import useUserStore from '@/stores/useUserStore'
 
 const useUserstore = useUserStore();
-const keyboard = useKeyboardStore()
 const isConnected = ref(false);
 // 设备状态相关
 const deviceStatus = ref('')
@@ -318,6 +361,8 @@ const configData = ref(null)
 const MSG_LEN = 32
 const inputData = ref('')
 const receivedData = ref('')
+
+const deviceInfo = ref(null)
 
 // 固件更新相关状态
 const selectedFirmware = ref(null)
@@ -334,14 +379,98 @@ const deviceStatusMessage = ref('等待设备连接...')
 const initbootloader = ref(false);
 const stemter = ref(false);
 
+// 格式化十六进制显示
+const formatHex = (value) => {
+  if (value === undefined || value === null) return 'N/A'
+  return '0x' + value.toString(16).toUpperCase().padStart(2, '0')
+}
+
+// 解析设备类型
+const parseDeviceType = (pidLow) => {
+  if (pidLow === undefined || pidLow === null) return '未知'
+  return (pidLow & 0x80) ? '磁轴' : '机械'
+}
+
+// 解析芯片信息
+const parseChipInfo = (chipHigh) => {
+  if (chipHigh === undefined || chipHigh === null) return { wirelessChip: '未知', mcu: '未知' }
+  
+  const wirelessChipCode = (chipHigh >> 4) & 0x0F
+  const mcuCode = chipHigh & 0x0F
+  
+  const wirelessChipMap = {
+    0: '无三模',
+    1: 'CH592F'
+  }
+  
+  const mcuMap = {
+    1: 'APM32F465'
+  }
+  
+  return {
+    wirelessChip: wirelessChipMap[wirelessChipCode] || `未知(${wirelessChipCode})`,
+    mcu: mcuMap[mcuCode] || `未知(${mcuCode})`
+  }
+}
+
+// 解析硬件版本
+const parseHardwareVersion = (hardwareByte) => {
+  if (hardwareByte === undefined || hardwareByte === null) return 'N/A'
+  const major = (hardwareByte >> 4) & 0x0F
+  const minor = hardwareByte & 0x0F
+  return `V${major}.${minor}`
+}
+
+// 刷新设备信息
+const refreshDeviceInfo = async () => {
+  if (!useUserstore.hidDevice || !useUserstore.hidDevice.opened) {
+    ElMessage.warning('请先连接设备')
+    return
+  }
+  await getProject()
+}
+
+// 解析设备信息
+const parseDeviceInfo = (param) => {
+  if (!param || param.length < 11) {
+    console.warn('设备信息数据不完整')
+    return null
+  }
+  
+  // 检查响应是否成功
+  if (param[0] !== 0x28 || param[1] !== 0x35) {
+    console.warn('设备信息获取失败')
+    return null
+  }
+  
+  const vid = (param[4] << 8) | param[3]  // VID_H + VID_L
+  const pid = (param[6] << 8) | param[5]  // PID_H + PID_L
+  const chipInfo = parseChipInfo(param[8]) // CHIP_H
+  
+  return {
+    vid: vid,
+    pid: pid,
+    deviceType: parseDeviceType(param[5]), // PID_L 的 Bit7
+    wirelessChip: chipInfo.wirelessChip,
+    mcu: chipInfo.mcu,
+    hardwareVersion: parseHardwareVersion(param[9]),
+    softwareVersion: param[10] !== undefined && param[10] !== null ? `V${param[10]}` : 'N/A',
+    rawData: Array.from(param).map(b => '0x' + b.toString(16).padStart(2, '0')).join(' ')
+  }
+}
+
+
 const previousStep = () => {
   if (currentStep.value > 1) {
     currentStep.value--
   }
 }
 
+onMounted(() => {
+  getProject();
+});
+
 function downloadYkmFile() {
-    // 使用HTTPS打开下载目录页面
     window.open('https://www.yuehperi.cn/download/', '_blank');
 }
 
@@ -426,27 +555,90 @@ watch(useUserstore.showFirmwareDialog, (newVal) => {
     handleDialogClose()
   }
 })
-
 // 处理固件文件选择
 const handleFirmwareFileChange = (file) => {
   selectedFirmware.value = file.raw
   firmwareBuildDate.value = ''
   flashLog.value = ''
   firmwareValidated.value = false
+  
+  // 这里开始文件读取
   const reader = new FileReader()
   reader.onload = (e) => {
     try {
+      // 文件读取完成后的处理
       const firmwareData = new Uint8Array(e.target.result)
+      if (!useUserstore.Project || useUserstore.Project.length < 10) {
+        ElMessage.error('请先连接设备并获取设备信息')
+        return
+      }
+      const deviceBytes = useUserstore.Project.slice(3, 11)
+      const deviceTest = Array.from(deviceBytes).map(b => b.toString(16).padStart(2, '0')).join(' ')
+
+      const deviceHex  = Array.from(firmwareData.slice(24, 32)).map(b => b.toString(16).padStart(2, '0')).join(' ');
+      if (deviceHex !== deviceTest) {
+        ElMessage.error('固件文件与当前设备不兼容')
+        addLog(`固件验证失败: 设备标识不匹配`)
+        firmwareValidated.value = false
+        return
+      }
+
+      // 这里做一个判断
       if (validateFirmware(firmwareData)) {
         firmwareValidated.value = true
         addLog('固件验证通过，可以开始刷写')
+      } else {
+        firmwareValidated.value = false
       }
     } catch (error) {
       ElMessage.error('文件读取失败: ' + error.message)
+      console.error('文件读取错误:', error)
     }
   }
+  
+  // 这里实际触发文件读取
   reader.readAsArrayBuffer(file.raw)
 }
+
+const getProject = async () => {
+  try {
+    const command = new Uint8Array(32);
+    command[0] = 0x38;
+    command[1] = 0x35;
+    await useUserstore.hidDevice.sendReport(0x0, command);
+    await waitForResponse();
+    let param = await waitForResponse();
+    useUserstore.Project = param
+    if (param && param.length >= 11) {
+      deviceInfo.value = parseDeviceInfo(param)
+      
+      if (deviceInfo.value) {
+        ElMessage.success('设备信息获取成功')
+      } else {
+        ElMessage.warning('设备信息解析失败')
+      }
+    } else {
+      ElMessage.error('获取设备信息失败：响应数据不完整')
+    }
+  } catch (error) {
+    console.error("获取设备信息失败:", error)
+    ElMessage.error('获取设备信息失败')
+  }
+}
+
+const waitForResponse = async () => {
+  return new Promise((resolve, reject) => {
+    const handler = (event) => {
+      const data = new Uint8Array(event.data.buffer);
+      resolve(data);
+    };
+    useUserstore.hidDevice.addEventListener('inputreport', handler);
+    setTimeout(() => {
+      useUserstore.hidDevice.removeEventListener('inputreport', handler);
+      resolve(null);
+    }, 2000);
+  });
+};
 
 // 验证固件文件
 const validateFirmware = async (firmwareData) => {
@@ -875,6 +1067,42 @@ function sleep1Seconds() {
   font-weight: bold;
   font-size: 16px;
   color: #FDFDFD;
+}
+
+.device-info-section {
+  width: 100%;
+}
+
+.device-info-section h4 {
+  color: #FDFDFD;
+  margin-bottom: 10px;
+  font-size: 16px;
+}
+
+.info-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-top: 10px;
+}
+
+.info-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 8px 0;
+  border-bottom: 1px solid #2d2d2d;
+}
+
+.info-label {
+  color: #909399;
+  font-size: 14px;
+}
+
+.info-value {
+  color: #FDFDFD;
+  font-size: 14px;
+  font-family: 'Courier New', monospace;
 }
 
 .card-header i {

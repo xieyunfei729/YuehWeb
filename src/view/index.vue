@@ -24,8 +24,6 @@
           </el-button>
           {{ deviceStatus }}
         </div>
-        <!-- <el-alert title="需要手动连接一次设备才能启用自动连接" type="info" :closable="false"
-        show-icon style="margin-top: 10px;" /> -->
       </el-card>
     </el-dialog>
     <div class="common-layout">
@@ -35,6 +33,7 @@
         </el-container>
     </div>
 
+    <!-- 第一次更新固件对话框 -->
     <el-dialog v-model="initbootloader">
         <el-card class="setting-card">
         <template #header>
@@ -56,6 +55,8 @@
         show-icon style="margin-top: 10px;" />
       </el-card>
     </el-dialog>
+
+    <!-- 设备断开连接对话框 -->
     <el-dialog 
       v-model="noDeviceDialogVisible" 
       :close-on-click-modal="false" 
@@ -66,7 +67,7 @@
       <div class="dialog-container">
         <div class="dialog-header">
           <i class="el-icon-warning"></i>
-          <h2>设备未连接</h2>
+          <h2>设备已断开连接</h2>
         </div>
         
         <div class="dialog-content">
@@ -118,8 +119,6 @@
         </div>
       </div>
     </el-dialog>
-
-
 </template>
 <script setup>
 import CommonHeader from '@/components/CommonHeader.vue';
@@ -131,7 +130,8 @@ import { useRouter } from 'vue-router';
 
 const noDeviceDialogVisible = ref(false);
 const scanTimer = ref(null)
-
+const deviceCheckTimer = ref(null)
+const isDeviceConnected = ref(false)
 
 const router = useRouter();
 const useUserstore = useUserStore();
@@ -143,21 +143,72 @@ const MSG_LEN = 32
 const isConnected = ref(false);
 const initbootloader = ref(false);
 
+const checkDeviceConnection = async () => {
+  try {
+    const devices = await navigator.hid.getDevices();
+    const normalDevice = devices.find(device => 
+      device.collections?.some(collection => 
+        collection.usagePage === 0xff60 && collection.usage === 0x61
+      ) ||
+      device.collections?.some(collection => 
+        collection.usagePage === 0xda10 && collection.usage === 0x18
+      )
+    );
+    const bootloaderDevice = devices.find(device => 
+      device.vendorId === 0x1234 && productId === 0x5678
+    );
+    
+    const connected = !!(normalDevice || bootloaderDevice);
+    
+    // 如果设备连接状态发生变化
+    if (isDeviceConnected.value !== connected) {
+      isDeviceConnected.value = connected;
+      
+      if (!connected) {
+        // 设备断开连接
+        console.log('设备已断开连接');
+        noDeviceDialogVisible.value = true;
+        useUserstore.hidDevice = null; // 清空存储的设备
+        useUserstore.keyboard = null; // 清空键盘配置
+        ElMessage.warning('设备已断开连接');
+      } else {
+        // 设备重新连接
+        deviceStatus.value = '请重新连接';
+        noDeviceDialogVisible.value = false;
+        useUserstore.init = true;
+        // 可以在这里添加重新连接后的处理逻辑
+      }
+    }
+    
+    return connected;
+  } catch (error) {
+    console.error('检测设备连接状态失败:', error);
+    return false;
+  }
+};
+
+const startDeviceMonitoring = () => {
+  checkDeviceConnection();
+  deviceCheckTimer.value = setInterval(() => {
+    checkDeviceConnection();
+  }, 500);
+};
+
+const stopDeviceMonitoring = () => {
+  if (deviceCheckTimer.value) {
+    clearInterval(deviceCheckTimer.value);
+    deviceCheckTimer.value = null;
+  }
+};
+
 onMounted(async() => {
-
-  checkDevices()
-
+  checkDevices();
+  startDeviceMonitoring();
   scanTimer.value = setInterval(() => {
     if (noDeviceDialogVisible.value) {
       checkDevices()
     }
-  }, 3000)
-
-  onUnmounted(() => {
-    if (scanTimer.value) {
-      clearInterval(scanTimer.value)
-    }
-  })
+  }, 500)
 
   const init =  localStorage.getItem('bootloader');
   const devicess = await navigator.hid.getDevices();
@@ -172,6 +223,7 @@ onMounted(async() => {
     );
   });
   if(initDevice){
+    isDeviceConnected.value = true;
     return;
   }
   if(init == 1){
@@ -181,6 +233,7 @@ onMounted(async() => {
     );
     if (bootloaderDevice) {
       useUserstore.hidDevice = bootloaderDevice;
+      isDeviceConnected.value = true;
       router.push('/'+'seting')
       useUserstore.showFirmwareDialog = true
     }
@@ -189,32 +242,31 @@ onMounted(async() => {
       initbootloader.value = true;
     }    
   }
-  
+});
+
+onUnmounted(() => {
+  if (scanTimer.value) {
+    clearInterval(scanTimer.value);
+  }
+  if (deviceCheckTimer.value) {
+    clearInterval(deviceCheckTimer.value);
+  }
 });
 
 const checkDevices = async () => {
     try {
-      const devices = await navigator.hid.getDevices();
-      const normalDevice = devices.find(device => 
-        device.collections?.some(collection => 
-          collection.usagePage === 0xff60 && collection.usage === 0x61
-        ) ||
-        device.collections?.some(collection => 
-          collection.usagePage === 0xda10 && collection.usage === 0x18
-        )
-      );
-      const bootloaderDevice = devices.find(device => 
-        device.vendorId === 0x1234 && device.productId === 0x5678
-      );
-      if (!normalDevice && !bootloaderDevice) {
+      const connected = await checkDeviceConnection();
+      if (!connected) {
         noDeviceDialogVisible.value = true;
-      }else{
+      } else {
         noDeviceDialogVisible.value = false;
+        deviceStatus.value = '请重新连接';
+        useUserstore.init = true;
       }
     } catch (error) {
       ElMessage.error("设备检查失败，请刷新页面重试");
     }
-  };
+};
 
 const setinitbootloader = async () => {
     const devices = await navigator.hid.requestDevice({
@@ -222,10 +274,11 @@ const setinitbootloader = async () => {
     })
     if (devices[0]) {
       localStorage.setItem('bootloader',1);
+      isDeviceConnected.value = true; // 更新连接状态
       router.push('/'+'seting')
       useUserstore.showFirmwareDialog = true
       initbootloader.value = false;
-      await new Promise(resolve => setTimeout(resolve, 1000));
+      await new Promise(resolve => setTimeout(resolve, 500));
     }
 }
 
@@ -275,6 +328,8 @@ const connectDevice = async () => {
          ElMessage.success('设备连接成功');
          useUserstore.init = false;
          useUserstore.isConnecting = false;
+         isDeviceConnected.value = true; // 更新连接状态
+         noDeviceDialogVisible.value = false; // 关闭断开连接对话框
     } else {
         throw new Error("键盘配置数据获取失败");
     }
@@ -284,10 +339,6 @@ const connectDevice = async () => {
     isConnected.value = false;
   }
 };
-
-const showHelp = () => {
-  ElMessage.info('帮助文档功能')
-}
 
 const fetchConfig = async () => {
   configData.value = null

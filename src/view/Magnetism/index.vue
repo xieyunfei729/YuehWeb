@@ -1380,7 +1380,6 @@ const saveChanges = async () => {
         }else {
           norm_press_distance.value = Math.round(selectedAxisObj.max * 1000); 
         }
-        console.log(norm_press_distance.value);
         keyCommand[3] = norm_press_distance.value & 0xFF; // 低字节
         keyCommand[4] = (norm_press_distance.value >> 8) & 0xFF; // 高字节
         const dead_zone_bottom = Math.round(deadZoneBottom.value * 1000);
@@ -1588,32 +1587,129 @@ const startCalibration = async () => {
 // 监听校准数据
 const startCalibrationDataListener = async () => {
   while (isCalibrating.value) {
-    const report = await waitForResponse(1000);
+    const report = await waitForResponse(100);
     if (!report) continue;
-    if (report[0] === 0x28 && report[1] === 0x02) {
-      const coord = report[3];
-      const row = coord >> 5;
-      const col = coord & 0x1F;
-      const status = report[4];
-      const topAdLow = report[5];
-      const topAdHigh = report[6];
-      const botAdLow = report[7];
-      const botAdHigh = report[8];
-      const topAd = (topAdHigh << 8) | topAdLow;
-      const botAd = (botAdHigh << 8) | botAdLow;
-      const keyCode = `key-${row}-${col}`;
-      calibrationStatus.value = {
-        ...calibrationStatus.value,
-        [keyCode]: status === 1
-      };
-      calibrationData.value = {
-        ...calibrationData.value,
-        [keyCode]: {
-          val1: topAd, // 顶部值
-          val2: botAd  // 底部值
-        }
-      };
+    // 检查是否为校准数据包
+    console.log(report);
+    
+    if (report[0] === 0x28 && report[1] === 0x02 && report[2] === 0xff) {
+      // 处理第1个按键数据
+      const coord1 = report[3];
+      if (coord1 !== 0xFF) {
+        const status1 = report[4];
+        const topAdLow1 = report[5];
+        const topAdHigh1 = report[6];
+        const botAdLow1 = report[7];
+        const botAdHigh1 = report[8];
+        const topAd1 = (topAdHigh1 << 8) | topAdLow1;
+        const botAd1 = (botAdHigh1 << 8) | botAdLow1;
+        
+        const row1 = coord1 >> 5;
+        const col1 = coord1 & 0x1F;
+        const keyCode1 = `key-${row1}-${col1}`;
+        
+        calibrationStatus.value = {
+          ...calibrationStatus.value,
+          [keyCode1]: status1 === 1
+        };
+        
+        calibrationData.value = {
+          ...calibrationData.value,
+          [keyCode1]: {
+            val1: topAd1,
+            val2: botAd1
+          }
+        };
+      }
+
+      // 处理第2个按键数据
+      const coord2 = report[9];
+      if (coord2 !== 0xFF) {
+        const status2 = report[10];
+        const topAdLow2 = report[11];
+        const topAdHigh2 = report[12];
+        const botAdLow2 = report[13];
+        const botAdHigh2 = report[14];
+        const topAd2 = (topAdHigh2 << 8) | topAdLow2;
+        const botAd2 = (botAdHigh2 << 8) | botAdLow2;
+        
+        const row2 = coord2 >> 5;
+        const col2 = coord2 & 0x1F;
+        const keyCode2 = `key-${row2}-${col2}`;
+        
+        calibrationStatus.value = {
+          ...calibrationStatus.value,
+          [keyCode2]: status2 === 1
+        };
+        
+        calibrationData.value = {
+          ...calibrationData.value,
+          [keyCode2]: {
+            val1: topAd2,
+            val2: botAd2
+          }
+        };
+      }
+
+      // 处理第3个按键数据
+      const coord3 = report[15];
+      if (coord3 !== 0xFF) {
+        const status3 = report[16];
+        const topAdLow3 = report[17];
+        const topAdHigh3 = report[18];
+        const botAdLow3 = report[19];
+        const botAdHigh3 = report[20];
+        const topAd3 = (topAdHigh3 << 8) | topAdLow3;
+        const botAd3 = (botAdHigh3 << 8) | botAdLow3;
+        
+        const row3 = coord3 >> 5;
+        const col3 = coord3 & 0x1F;
+        const keyCode3 = `key-${row3}-${col3}`;
+        
+        calibrationStatus.value = {
+          ...calibrationStatus.value,
+          [keyCode3]: status3 === 1
+        };
+        
+        calibrationData.value = {
+          ...calibrationData.value,
+          [keyCode3]: {
+            val1: topAd3,
+            val2: botAd3
+          }
+        };
+      }
+
+      // 处理第4个按键数据
+      const coord4 = report[21];
+      if (coord4 !== 0xFF) {
+        const status4 = report[22];
+        const topAdLow4 = report[23];
+        const topAdHigh4 = report[24];
+        const botAdLow4 = report[25];
+        const botAdHigh4 = report[26];
+        const topAd4 = (topAdHigh4 << 8) | topAdLow4;
+        const botAd4 = (botAdHigh4 << 8) | botAdLow4;
+        
+        const row4 = coord4 >> 5;
+        const col4 = coord4 & 0x1F;
+        const keyCode4 = `key-${row4}-${col4}`;
+        
+        calibrationStatus.value = {
+          ...calibrationStatus.value,
+          [keyCode4]: status4 === 1
+        };
+        
+        calibrationData.value = {
+          ...calibrationData.value,
+          [keyCode4]: {
+            val1: topAd4,
+            val2: botAd4
+          }
+        };
+      }
     }
+    // 检查是否所有按键校准完成
     else if (report[2] === 0xFA) {
       ElMessage.success('所有按键校准完成');
       isCalibrating.value = false;
@@ -1834,7 +1930,6 @@ const applyDks = async () => {
         frame[11 + i*3] = 0x3<<i*2
       }
     }
-    console.log(frame);
     
     await useUserstore.hidDevice.sendReport(0x0, frame);
     const response = await waitForResponse();
@@ -1911,8 +2006,6 @@ const initDks = async () => {
   while(index > 0){
     index--;
     const response = await waitForResponse();
-    console.log(response);
-    
     if(response[2] === 0xfa){
       break;
     }
@@ -2108,7 +2201,6 @@ const updateConcaveLinesFromMatrix = () => {
   for (let startPoint = 0; startPoint < 4; startPoint++) {
     for (let endPoint = startPoint + 1; endPoint < 4; endPoint++) {
       if (matrixData.value[startPoint][endPoint]) {
-        console.log("开始的点："+startPoint+"结束的点"+endPoint);
         switch (true) {
           case (startPoint === 0 && endPoint === 1):
             // 左垂直线
@@ -2616,8 +2708,6 @@ const drawConcaveConnection = (startPoint, endPoint) => {
     { x: 200, y: 170 },  // 右下点 (2)
     { x: 200, y: 50 }    // 右上点 (3)
   ];
-  console.log("开始点："+startPoint+"  结束点："+endPoint);
-  
   concaveLines.value = concaveLines.value.filter(line => 
     line.startPoint !== startPoint
   );
@@ -3207,11 +3297,12 @@ const clearTgl = async () => {
     command[0] = 0x37; // 功能码
     command[1] = 0x3A; // TGL子码
     command[2] = 0x32; // TGL清除
-    command[3] = dksStatus.value[keyCode] + 63; // 固定值
+    command[3] = tglStatus.value[keyCode] + 63; // 固定值
     command[4] = 0xFF;
-    command[5] = (row << 5) | col;
+    command[5] = (row << 5) | col;0
     command[6] = tier.value; // 层号
     await useUserstore.hidDevice.sendReport(0x0, command);
+    
     const response = await waitForResponse();
     
     if (response && response[0] === 0xAA && response[1] === 0x55) {
@@ -3238,6 +3329,7 @@ const initTgl = async () => {
   while(index > 0){
     index--;
     let response = await waitForResponse();
+
     if(response && response[2] === 0xfa){ break; }
     if (response && response[0] === 0x28 && response[1] === 0x06 && response[4] === 0x7f) {
       let count = response[3];
