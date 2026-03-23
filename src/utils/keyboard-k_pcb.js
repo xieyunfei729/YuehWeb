@@ -1,6 +1,6 @@
 export const keyboardLayouts = {
   mainKeyboard: {
-    keymap: [
+    k_layout: [
       // 第一行
       [
         "0,0:0x29",   // Esc
@@ -79,7 +79,7 @@ export const keyboardLayouts = {
         "2,17:0x5F",  // 7 
         "2,18:0x60",  // 8 
         "2,19:0x61",  // 9 
-        {"y": 2},     // 高键
+        {"h": 2},     // 高键
         "2,20:0x57"   // +
       ],
       
@@ -128,7 +128,7 @@ export const keyboardLayouts = {
         "4,15:0x59",  // 1 
         "4,16:0x5A",  // 2 
         "4,17:0x5B",  // 3 
-        {"y": 2},     // 高键
+        {"h": 2},     // 高键
         "4,18:0x58"   // enter 
       ],
       // 第六行
@@ -155,7 +155,7 @@ export const keyboardLayouts = {
   },
   
   functionKeyboard: {
-    keymap: [
+    k_layout: [
       // 第一行
       [
         "0,0:0x5220",   // FN

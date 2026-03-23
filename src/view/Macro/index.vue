@@ -163,7 +163,7 @@
                 active: pressedKeys.has(key.code), 
                 empty: key.type === 'empty',
                 tall: key.isTall,
-                selected: selectedKeys.some(k => k.matrix.join(',') === key.matrix.join(','))
+                selected: selectedKeys.some(k => k.k_rc.join(',') === key.k_rc.join(','))
               }]"
               @click="toggleKeySelection(key)"
               :style="{
@@ -200,7 +200,7 @@
 import { ref, reactive ,onMounted,watch ,nextTick } from 'vue';
 import { ElRadioGroup, ElRadioButton } from 'element-plus'
 import { ElMessage } from 'element-plus';
-import { keyboardLayouts } from '@/utils/keyboard-layouts';
+import { keyboardLayouts } from '@/utils/keyboard-k_pcb';
 import { getKeycodeLabel } from '@/utils/keycodes';
 import { getKeycodeName } from '@/utils/keycodes_v6';
 import useUserStore from '@/stores/useUserStore'
@@ -271,7 +271,7 @@ const generateDisplayKeyboardLayout = () => {
     ? baseKeyHeight_under 
     : baseKeyHeight_under * 1.2;
   
-  keyboardLayout.keymap.forEach((row, rowIndex) => {
+  keyboardLayout.k_layout.forEach((row, rowIndex) => {
     const newRow = [];
     let currentMarginLeft = 0;
     let pendingWidth = baseWidth;
@@ -279,8 +279,8 @@ const generateDisplayKeyboardLayout = () => {
     
     row.forEach(item => {
       if (typeof item === 'string') {
-        const [matrix, keycode] = item.split(':');
-        const [row, col] = matrix.split(',').map(Number);
+        const [k_rc, keycode] = item.split(':');
+        const [row, col] = k_rc.split(',').map(Number);
         const isTall = pendingHeight > baseHeight;
         let rawValue;
         if (keycode.startsWith('0x')) {
@@ -294,14 +294,14 @@ const generateDisplayKeyboardLayout = () => {
         }
         
         if (isNaN(rawValue)) {
-            console.error(`Invalid keycode: ${keycode} at ${matrix}`);
+            console.error(`Invalid keycode: ${keycode} at ${k_rc}`);
             rawValue = 0;
         }
         
         newRow.push({
           type: 'key',
           code: `display-key-${row}-${col}`,
-          matrix: [row, col],
+          k_rc: [row, col],
           width: pendingWidth,
           isTall: isTall,
           marginLeft: currentMarginLeft,
@@ -380,8 +380,8 @@ const validateMacroSteps = (steps) => {
 const toggleKeySelection = (key) => {
   if (key.type !== 'key') return;
   
-  const keyStr = key.matrix.join(',');
-  const index = selectedKeys.value.findIndex(k => k.matrix.join(',') === keyStr);
+  const keyStr = key.k_rc.join(',');
+  const index = selectedKeys.value.findIndex(k => k.k_rc.join(',') === keyStr);
   
   if (index >= 0) {
     // 如果已经选中，则取消选择

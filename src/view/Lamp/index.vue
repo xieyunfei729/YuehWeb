@@ -171,57 +171,99 @@ const saveAndApplySettings = async () => {
 // 获取RGB信息
 const fetchRGBInfo = async () => {
   if (!useUserstore.hidDevice || !useUserstore.hidDevice.opened) {
+    console.log('设备未连接或未打开')
     return
   }
+  
   try {
     const command = new Uint8Array(32)
     command.fill(0)
-    command[0] = 0x08
-    command[1] = 0x40
-
+    command[0] = 0x08  // 命令类型
+    command[1] = 0x40  // 获取RGB信息命令
+    
+    console.log('发送获取RGB信息命令:', Array.from(command.slice(0, 8)))
+    
     await useUserstore.hidDevice.sendReport(0x0, command)
     const response = await waitForDeviceResponse(1000)
-    if (response && response.length >= 4) {
-      rgbVersion.value = (response[3] << 8) | response[2]
+    
+    if (response && response.length >= 8) {
+      console.log('收到RGB信息响应:', Array.from(response))
+      
+      // 根据您的返回数据格式解析
+      // 返回数据: [8, 64, 1, 0, 200, ...]
+      // 索引:     [0] [1] [2] [3] [4]
+      
+      // 方式1: 如果rgb_version从第2字节开始
+      rgbVersion.value = (response[3] << 8) | response[2]  // 注意这里的索引可能不对
       maxBrightness.value = response[4] || 255
+      
+      console.log('解析结果 - RGB版本:', rgbVersion.value, '最大亮度:', maxBrightness.value)
+      
+      // 方式2: 如果实际数据从第2字节开始（看返回数据）
+      // rgbVersion.value = (response[3] << 8) | response[2]  // 第2-3字节
+      // maxBrightness.value = response[4]  // 第4字节
+    } else {
+      console.warn('RGB信息响应长度不足:', response?.length)
     }
   } catch (error) {
     console.error('获取RGB信息失败:', error)
+    ElMessage.error(`获取RGB信息失败: ${error.message}`)
   }
 }
 
 // 获取当前灯光设置
 const fetchCurrentSettings = async () => {
+  if (!useUserstore.hidDevice || !useUserstore.hidDevice.opened) {
+    console.log('设备未连接或未打开')
+    return
+  }
+  
   try {
     const command = new Uint8Array(32)
     command.fill(0)
-    command[0] = 0x08
-    command[1] = 0x4
+    command[0] = 0x08  // 命令类型
+    command[1] = 0x41  // 获取当前设置命令
     await useUserstore.hidDevice.sendReport(0x0, command)
     const response = await waitForDeviceResponse(1000)
-    if (response && response.length >= 8) {
-      const mode = (response[3] << 8) | response[2]
-      const matchedMode = lightingModes.find(m => m.data === mode)
+    
+    if (response && response.length >= 12) {
+      const modeLow = response[2]
+      const modeHigh = response[3]
+      const currentModeValue = (modeHigh << 8) | modeLow
+      const matchedMode = lightingModes.find(m => m.data === currentModeValue)
       if (matchedMode) {
         currentMode.value = matchedMode.value
+      } else {
+        // 如果没找到，尝试反向查找（可能字节顺序问题）
+        const reversedModeValue = (modeLow << 8) | modeHigh
+        const reversedMatchedMode = lightingModes.find(m => m.data === reversedModeValue)
+        if (reversedMatchedMode) {
+          currentMode.value = reversedMatchedMode.value
+        }
       }
-      effectSpeed.value = Math.round((response[4] / 255) * 99) + 1
-      hue.value = response[5]
-      saturation.value = response[6]
-      globalBrightness.value = Math.round((response[7] / 255) * 100) || 80
+      
+      const rawSpeed = response[4] || 0
+      effectSpeed.value = Math.round((rawSpeed / 255) * 99) + 1
+      hue.value = response[5] || 0
+      saturation.value = response[6] || 255
+      const rawBrightness = response[7] || 0
+      globalBrightness.value = Math.round((rawBrightness / 255) * 100) || 80
       updateColorPicker()
+      
+    } else {
+      console.warn('设置响应长度不足:', response?.length)
     }
   } catch (error) {
     console.error('获取当前设置失败:', error)
+    ElMessage.error(`获取当前设置失败: ${error.message}`)
   }
 }
 
 const updateColorPicker = () => {
-  // 将HSV转换为十六进制颜色
   globalColor.value = hsvToHex(
     (hue.value / 255) * 360, 
     (saturation.value / 255) * 100, 
-    100 // 固定亮度为100%，实际亮度由独立滑块控制
+    100
   )
 }
 
@@ -232,8 +274,6 @@ const handleColorChange = (color) => {
     const hsv = rgbToHsv255(rgb.r, rgb.g, rgb.b);
     hue.value = hsv.h;
     saturation.value = hsv.s;
-    
-    // 立即更新设备设置
     updateLightingSettings()
   }
 }
@@ -282,11 +322,7 @@ const updateLightingSettings = async () => {
     hue: hue.value,
     saturation: saturation.value
   }
-  
-  // 保存到本地存储
   localStorage.setItem('keyboardLighting', JSON.stringify(settings))
-  
-  // 发送到设备
   await sendLightingCommand()
 }
 
@@ -308,14 +344,9 @@ const sendLightingCommand = async () => {
       for (let i = 8; i < 32; i++) {
         command[i] = 0x00
       }
-      const currentModeLabe = lightingModes.find(m => m.value === currentMode.value)?.label || 0
-      console.log("设置为"+currentModeLabe+"效果")
-      console.log(command)
-      
       await useUserstore.hidDevice.sendReport(0x0, command)
       resolve()
     } catch (error) {
-      console.error('发送灯光设置失败:', error)
       reject(error)
     }
   })

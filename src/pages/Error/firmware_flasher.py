@@ -94,7 +94,7 @@ def cmd_flash(device, firmware, enable_insecure, log_cb, progress_cb, complete_c
 
     # Reboot
     log_cb("Rebooting...")
-    # enable insecure mode on first boot in order to restore keymap/macros
+    # enable insecure mode on first boot in order to restore k_layout/macros
     if enable_insecure:
         send_retries(device, pad_for_vibl(b"VC\x04"))
     send_retries(device, pad_for_vibl(b"VC\x03"))
@@ -170,11 +170,11 @@ class FirmwareFlasher(BasicEditor):
         # self.btn_flash.setText(tr("Flasher", "Flash"))
         # self.btn_flash.clicked.connect(self.on_click_flash)
         # progress_flash.addWidget(self.btn_flash)
-        self.chk_restore_keymap = QCheckBox(main)
-        self.chk_restore_keymap.hide()
-        self.chk_restore_keymap.setText(tr("Flasher", "Restore current layout after flashing"))
-        self.chk_restore_keymap.setChecked(True)
-        self.addWidget(self.chk_restore_keymap)
+        self.chk_restore_k_layout = QCheckBox(main)
+        self.chk_restore_k_layout.hide()
+        self.chk_restore_k_layout.setText(tr("Flasher", "Restore current layout after flashing"))
+        self.chk_restore_k_layout.setChecked(True)
+        self.addWidget(self.chk_restore_k_layout)
         self.addLayout(progress_flash)
         self.addStretch()
         self.device = None
@@ -190,10 +190,10 @@ class FirmwareFlasher(BasicEditor):
 
         if isinstance(self.device, VialBootloader):
             self.log("Valid YueHPeri Bootloader device at {}".format(self.device.desc["path"].decode("utf-8")))
-            self.chk_restore_keymap.hide()
+            self.chk_restore_k_layout.hide()
         elif isinstance(self.device, VialKeyboard):
             self.log("Yueh keyboard detected")
-            self.chk_restore_keymap.show()
+            self.chk_restore_k_layout.show()
 
     def valid(self):
         # return 1
@@ -237,7 +237,7 @@ class FirmwareFlasher(BasicEditor):
 
         if isinstance(self.device, VialKeyboard):
             # back up current layout
-            if self.chk_restore_keymap.isChecked():
+            if self.chk_restore_k_layout.isChecked():
                 self.log("Backing up current layout...")
                 self.layout_restore = self.device.keyboard.save_layout()
 

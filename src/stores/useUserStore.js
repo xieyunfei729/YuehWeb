@@ -5,7 +5,7 @@ const getInitialState = () => ({
   maxtier: "",
   name: "",
   isConnecting: true,
-  keymapData: "",
+  k_layoutData: "",
   axisInfo: {},
   keyboard: ""
 });
@@ -15,7 +15,7 @@ const useUserStore = defineStore('User',{
     hidDevice: "",
     init: true,
     maxtier: "",
-    keymapData: "",
+    k_layoutData: "",
     name: "",
     adParams: {},
     axisInfo: {},
@@ -32,7 +32,7 @@ const useUserStore = defineStore('User',{
       // this.$reset();// 强制刷新UI
     },
     setKeymapData(data) {
-      this.keymapData = data;
+      this.k_layoutData = data;
     },
        updateAxisForKey(row, col, axis) {
       this.axisInfo[`${row}-${col}`] = axis;
@@ -58,17 +58,17 @@ const useUserStore = defineStore('User',{
     
     // 获取指定键位的值
     getKeyValue(layer, row, col) {
-      if (!this.keymapData || !this.keyboard) return null;
+      if (!this.k_layoutData || !this.keyboard) return null;
       
-      const rows = this.keyboard.matrix.rows;
-      const cols = this.keyboard.matrix.cols;
+      const rows = this.keyboard.k_rc.rows;
+      const cols = this.keyboard.k_rc.cols;
       const keyIndex = row * cols + col;
       const valueOffset = (layer * rows * cols * 2) + (keyIndex * 2);
       
-      if (valueOffset + 1 >= this.keymapData.length) return null;
+      if (valueOffset + 1 >= this.k_layoutData.length) return null;
       
-      const lowByte = this.keymapData[valueOffset];
-      const highByte = this.keymapData[valueOffset + 1];
+      const lowByte = this.k_layoutData[valueOffset];
+      const highByte = this.k_layoutData[valueOffset + 1];
       return (lowByte << 8) | highByte;
     }
   },
