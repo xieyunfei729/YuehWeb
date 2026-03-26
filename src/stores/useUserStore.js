@@ -16,6 +16,7 @@ const useUserStore = defineStore('User',{
     init: true,
     maxtier: "",
     k_layoutData: "",
+    windows: "",
     name: "",
     adParams: {},
     axisInfo: {},

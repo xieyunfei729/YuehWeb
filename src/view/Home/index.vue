@@ -114,11 +114,11 @@ const baseKeyWidth_under = 43;
 const baseKeyHeight_under = 33;
 
 // 两个选择状态
-const selectedKeyForRemap = ref(null); // 下面选择的键码
-const selectedKeyboardKey = ref(null); // 上面选择的键位置
+const selectedKeyForRemap = ref(null);
+const selectedKeyboardKey = ref(null);
 
-const encoderData = ref([]); // 存储所有旋钮数据
-const encoderCount = ref(0);  // 旋钮数量
+const encoderData = ref([]);
+const encoderCount = ref(0);
 
 watch(currentDisplayLayout, () => {
   generateDisplayKeyboardLayout();
@@ -127,7 +127,6 @@ watch(currentDisplayLayout, () => {
 // 切换显示键盘的键（下面）- 选择/取消选择键码
 const toggleKeyForRemap = (key) => {
   if (key.type === 'key') {
-    // 使用唯一标识(code)而不是矩阵坐标来判断
     if (selectedKeyForRemap.value && 
         selectedKeyForRemap.value.code === key.code) {
       selectedKeyForRemap.value = null;
@@ -218,7 +217,6 @@ const generateDisplayKeyboardLayout = () => {
           isCircle: isCircle
         });
         
-        // 重置为默认值
         currentMarginLeft = 0;
         pendingWidth = baseWidth;
         pendingHeight = baseHeight;
@@ -250,8 +248,6 @@ const toggleKeyboardKey = (key) => {
     setTimeout(() => {
       pressedKeys.value.delete(key.code);
     }, 200);
-    
-    // 使用唯一标识(code)而不是矩阵坐标来判断
     if (selectedKeyboardKey.value && 
         selectedKeyboardKey.value.code === key.code) {
       selectedKeyboardKey.value = null;
@@ -278,8 +274,6 @@ const remapKey = async () => {
   }
   
   const keycodeValue = selectedKeyForRemap.value.rawValue;
-  
-  // 创建32字节的命令缓冲区
   const command = new Uint8Array(32);
   command.fill(0);
   
@@ -309,26 +303,25 @@ const remapKey = async () => {
         direction: isLeft ? '逆时针(左旋)' : '顺时针(右旋)',
         clockwise
       });
-      
-      // 设置圆形键改键命令
-      command[0] = 0xFE;           // 命令头
-      command[1] = 0x04;           // vial_set_encoder
-      command[2] = tier.value;      // 当前层
-      command[3] = encoderId;        // 旋钮索引
-      command[4] = clockwise;        // 0:逆时针(左旋), 1:顺时针(右旋)
-      command[5] = (keycodeValue >> 8) & 0xFF; // 键码高字节
-      command[6] = keycodeValue & 0xFF;        // 键码低字节
+  
+      command[0] = 0xFE;
+      command[1] = 0x04;
+      command[2] = tier.value;
+      command[3] = encoderId;
+      command[4] = clockwise;
+      command[5] = (keycodeValue >> 8) & 0xFF;
+      command[6] = keycodeValue & 0xFF;
       
     } else {
       // 普通键改键命令
       const k_rc = selectedKeyboardKey.value.originalMatrix || selectedKeyboardKey.value.k_rc;
       
-      command[0] = 0x05;            // 命令ID
-      command[1] = tier.value;       // 层数
-      command[2] = k_rc[0];        // 行
-      command[3] = k_rc[1];        // 列
-      command[4] = (keycodeValue >> 8) & 0xFF; // 键码高字节
-      command[5] = keycodeValue & 0xFF;        // 键码低字节
+      command[0] = 0x05;
+      command[1] = tier.value;
+      command[2] = k_rc[0];     
+      command[3] = k_rc[1];
+      command[4] = (keycodeValue >> 8) & 0xFF;
+      command[5] = keycodeValue & 0xFF;
     }
     
     await useUserstore.hidDevice.sendReport(0x0, command);
@@ -588,8 +581,6 @@ const updateKeyValues = () => {
   });
   
   fetchAllEncoderData();
-  
-  // 在获取到旋钮数据后，将旋钮数据映射到圆形键
   setTimeout(() => {
     mapEncoderDataToCircleKeys();
   }, 500);
@@ -598,11 +589,8 @@ const updateKeyValues = () => {
 // 将旋钮数据映射到圆形键
 const mapEncoderDataToCircleKeys = () => {
   if (!encoderData.value || encoderData.value.length === 0) {
-    console.log('没有旋钮数据可映射');
     return;
   }
-  
-  // 获取所有圆形键，并按它们在布局中出现的顺序排序
   const circleKeys = [];
   keyboardLayout.value.forEach(row => {
     row.forEach(key => {
@@ -611,52 +599,38 @@ const mapEncoderDataToCircleKeys = () => {
       }
     });
   });
-  
-  console.log('开始映射旋钮数据到圆形键，当前层:', tier.value);
-  console.log('圆形键数量:', circleKeys.length);
-  console.log('旋钮数据层数:', encoderData.value.length);
-  
-  // 确保当前层有旋钮数据
   if (tier.value < encoderData.value.length && encoderData.value[tier.value]) {
     const layerEncoderData = encoderData.value[tier.value];
-    console.log(`当前层${tier.value}的旋钮数据:`, layerEncoderData);
-    
-    // 每个旋钮对应两个圆形键（左旋和右旋）
     for (let i = 0; i < layerEncoderData.length; i++) {
       const encoder = layerEncoderData[i];
       if (encoder) {
-        // 每个旋钮对应两个圆形键
         const leftCircleIndex = i * 2;
         const rightCircleIndex = i * 2 + 1;
-        
-        // 映射左旋值（逆时针）
         if (leftCircleIndex < circleKeys.length) {
           const leftKey = circleKeys[leftCircleIndex];
           if (!leftKey.values) leftKey.values = [];
           leftKey.values[tier.value] = {
             label: encoder.left.label,
             direction: '逆时针',
-            directionType: 'left', // 添加方向类型，用于改键判断
+            directionType: 'left',
             icon: '↶',
             value: encoder.left.value,
-            encoderId: i,          // 记录旋钮ID
-            clockwise: 0            // 0表示逆时针
+            encoderId: i,
+            clockwise: 0
           };
           console.log(`映射左旋(逆时针): 圆形键[${leftKey.k_rc}] = ${encoder.left.label}`);
         }
-        
-        // 映射右旋值（顺时针）
         if (rightCircleIndex < circleKeys.length) {
           const rightKey = circleKeys[rightCircleIndex];
           if (!rightKey.values) rightKey.values = [];
           rightKey.values[tier.value] = {
             label: encoder.right.label,
             direction: '顺时针',
-            directionType: 'right', // 添加方向类型，用于改键判断
+            directionType: 'right',
             icon: '↷',
             value: encoder.right.value,
-            encoderId: i,           // 记录旋钮ID
-            clockwise: 1             // 1表示顺时针
+            encoderId: i,
+            clockwise: 1
           };
           console.log(`映射右旋(顺时针): 圆形键[${rightKey.k_rc}] = ${encoder.right.label}`);
         }

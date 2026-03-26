@@ -163,20 +163,16 @@ const checkDeviceConnection = async () => {
     // 如果设备连接状态发生变化
     if (isDeviceConnected.value !== connected) {
       isDeviceConnected.value = connected;
-      
+        router.push('/home');
       if (!connected) {
-        // 设备断开连接
-        console.log('设备已断开连接');
         noDeviceDialogVisible.value = true;
-        useUserstore.hidDevice = null; // 清空存储的设备
-        useUserstore.keyboard = null; // 清空键盘配置
+        useUserstore.hidDevice = null;
+        useUserstore.keyboard = null;
         ElMessage.warning('设备已断开连接');
       } else {
-        // 设备重新连接
         deviceStatus.value = '请重新连接';
         noDeviceDialogVisible.value = false;
         useUserstore.init = true;
-        // 可以在这里添加重新连接后的处理逻辑
       }
     }
     
@@ -192,13 +188,6 @@ const startDeviceMonitoring = () => {
   deviceCheckTimer.value = setInterval(() => {
     checkDeviceConnection();
   }, 500);
-};
-
-const stopDeviceMonitoring = () => {
-  if (deviceCheckTimer.value) {
-    clearInterval(deviceCheckTimer.value);
-    deviceCheckTimer.value = null;
-  }
 };
 
 onMounted(async() => {
@@ -333,6 +322,8 @@ const connectDevice = async () => {
     } else {
         throw new Error("键盘配置数据获取失败");
     }
+    await sleep1Seconds();
+    await fetchExtraPages();
   } catch (error) {
     ElMessage.error(`连接失败: ${error.message || "未知错误"}`);
   } finally {
@@ -399,8 +390,50 @@ const logReceivedData = (data) => {
   receivedData.value = newLog.slice(0, 500)
 }
 
-const sendSpecificCommand = async () => {
+const fetchExtraPages = async () => {
+  try {
+    const command = new Uint8Array(32);
+    command[0] = 0x38;
+    command[1] = 0x31;
+    command[2] = 0x00;
+    await useUserstore.hidDevice.sendReport(0x0, command);
+    await waitForResponse(1000);
+    useUserstore.windows = await waitForResponse(1000);
+  } catch (error) {
+    console.error('查询额外页面失败:', error);
+  }
+};
 
+// 等待设备响应（增强版）
+const waitForResponse = async (timeout = 2000) => {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      if (useUserstore.hidDevice) {
+        useUserstore.hidDevice.removeEventListener('inputreport', handler);
+      }
+      resolve(null); // 超时返回 null
+    }, timeout);
+
+    const handler = (event) => {
+      clearTimeout(timer);
+      if (useUserstore.hidDevice) {
+        useUserstore.hidDevice.removeEventListener('inputreport', handler);
+      }
+      const data = new Uint8Array(event.data.buffer);
+      resolve(data);
+    };
+    
+    if (useUserstore.hidDevice) {
+      useUserstore.hidDevice.addEventListener('inputreport', handler);
+    } else {
+      clearTimeout(timer);
+      resolve(null);
+    }
+  });
+};
+
+
+const sendSpecificCommand = async () => {
     const command = new Uint8Array(32);
     command[0] = 0x11; 
     await useUserstore.hidDevice.sendReport(0x0, command);

@@ -141,6 +141,9 @@
           <div class="axis-selection">
             <h3>选择轴体类型</h3>
             <div class="axis-options">
+              <div v-if="axisTypes.length === 0" class="loading-axis">
+                未查询到轴体类型，请刷新重试...
+              </div>
               <div 
                 v-for="axis in axisTypes" 
                 :key="axis.id"
@@ -684,17 +687,12 @@
                   style="width: 200px; margin-left: 20px;"
                 />
               </div>
-              
-
             </div>
-            
             <div class="actions">
               <button class="btn apply" @click="applyRs">应用</button>
               <button class="btn clear" @click="clearRs">清除</button>
             </div>
           </div>
-          
-
         </div>
       </div>
       </div>
@@ -711,6 +709,7 @@ import { getKeycodeName } from '@/utils/keycodes_v6';
 import { keyboardLayouts } from '@/utils/keyboard-k_pcb';
 
 const useUserstore = useUserStore();
+const isFetchingEncoder = ref(false);
 const baseKeyWidth = 55;
 const baseKeyHeight = 55;
 const pressedKeys = ref(new Set());
@@ -722,17 +721,17 @@ const isSettingFromKey = ref(false);
 const adParams = computed(() => useUserstore.adParams);
 const calibrationData = ref({});
 const enableRT = ref(false);
-const calibrationStatus = ref({}); // 存储按键校准状态
-const calibrationValues = ref({}); // 存储按键校准值
+const calibrationStatus = ref({});
+const calibrationValues = ref({});
 const isCalibrating = ref(false);
 
 // 添加新的响应式变量
-const triggerDistance = ref(0.1); // 设置触发键程
+const triggerDistance = ref(0.1);
 const maxtriggerDistance = ref(3.1);
-const pressSensitivity = ref(0.01); // 按下灵敏度
-const returnSensitivity = ref(0.01); // 抬起灵敏度
-const deadZoneBottom = ref(0); // 顶部死区
-const currentKey = ref(null); // 当前选中的按键
+const pressSensitivity = ref(0.01);
+const returnSensitivity = ref(0.01);
+const deadZoneBottom = ref(0);
+const currentKey = ref(null);
 const changenumber =  ref(false);
 const isFineStepMode = ref(false); 
 
@@ -746,16 +745,16 @@ const selectedKeys = ref([]);
 const selectedAxis = ref(0);
 const tierDKS = ref({})
 
-const encoderData = ref([]); // 存储所有旋钮数据
-const encoderCount = ref(0);  // 旋钮数量
+const encoderData = ref([]);
+const encoderCount = ref(0);
 
 const selectedKey = ref(Array(4).fill().map(() => ({ value: null, k_rc: null })));
 const k_rcData = ref(Array(4).fill().map(() => Array(4).fill(false)));
 const isDrawing = ref(false);
 const startCell = ref(null);
 const drawnLines = ref([]);
-const activeLeftIndex = ref(null); // 当前选中的左侧单元格索引
-const highlightedKey = ref(null); // 当前高亮的键盘键
+const activeLeftIndex = ref(null);
+const highlightedKey = ref(null);
 const dksStatus = ref({});
 const selectedDksKey = ref(null);
 const verticalLines = ref([]);
@@ -764,13 +763,13 @@ const startSegment = ref(null);
 const dksParams = ref({
   funcCode: 0x37,
   subCode: 0x37,
-  dataType: 0x31, // 0x31: DKS生效, 0x32: 清除DKS
+  dataType: 0x31,
   dataLength: 0x10,
-  keyFlag: 0x7F, // 0x7F: DKS生效, 0xFF: 清除DKS
+  keyFlag: 0x7F,
   rowCol: 0,
   layer: 0,
-  keycodes: [0, 0, 0, 0], // 四个位置的键值
-  stateBytes: new Array(12).fill(0) // 12个状态字节
+  keycodes: [0, 0, 0, 0],
+  stateBytes: new Array(12).fill(0)
 });
 
 const socdModes = ref([
@@ -782,7 +781,7 @@ const socdModes = ref([
 
 // SOCD相关状态
 const socdKeys = ref([null, null]);
-const selectedSocdMode = ref(0x1); // 默认后覆盖
+const selectedSocdMode = ref(0x1);
 const socdStatus = ref({});
 const selectingSocdKeyIndex = ref(null);
 const concaveLines = ref([]);
@@ -812,14 +811,14 @@ const selectingTglKeyIndex = ref(null);
 const selectedTglKey = ref(null);
 
 // 添加RS相关的响应式变量
-const rsKeys = ref([null, null]); // RS键对
+const rsKeys = ref([null, null]);
 const rsStatus = ref({});
 const tierRS = ref([]);
-const rsTriggerDistance = ref(0.5); // 触发距离，单位mm
-const rsEnableRT = ref(false); // 快速触发开关
+const rsTriggerDistance = ref(0.5);
+const rsEnableRT = ref(false);
 const selectingRsKeyIndex = ref(null);
 const selectedRsKey = ref(null);
-const countrs = ref([]); // 存储RS状态
+const countrs = ref([]);
 
 const tabs = [
   { id: 'switch', label: '轴体' },
@@ -832,14 +831,18 @@ const tabs = [
   { id: 'rs', label: 'RS' }
 ];
 const activeTab = ref('switch');
-const axisTypes = ref([
-  { id: 16, name: '佳达隆瓷白轴', color: '#FFFFFF' ,max : 3.3},
-  { id: 17, name: '佳达隆瓷玉轴', color: '#00FF00' ,max : 3.2},
-  { id: 32, name: 'V2轴', color: '#00FFFF' ,max : 3.3},
-  { id: 33, name: 'V3轴', color: '#FFFF00' ,max: 3.3},
-  { id: 48, name: '迅雷', color: '#FF6B35' ,max : 3.3},
-  { id: 240, name: 'Custom 1', color: '#FFD7FF' ,max: 3.3},
-]);
+const axisMapping = {
+  0x11: { name: '佳达隆磁玉轴', color: '#00FF00', max: 3.2 },
+  0x30: { name: '雷创蓝轴', color: '#00BFFF', max: 3.3 },
+  0x31: { name: '雷创粉轴', color: '#FFB6C1', max: 3.3 },
+  0x60: { name: 'YH星珀轴', color: '#B19CD9', max: 3.3 },
+  0x61: { name: 'YH紫蕊轴', color: '#6A0DAD', max: 3.3 },
+  0x62: { name: 'YH深海轴', color: '#00008B', max: 3.3 },
+  0x63: { name: 'YH有声磁白轴', color: '#F5F5F5', max: 3.3 },
+  0xF0: { name: 'YH紫轴', color: '#8A2BE2', max: 3.3 },
+};
+const axisDisplayOrder = [0x60, 0x63, 0x30, 0x31, 0x11, 0xF0];
+const axisTypes = ref([]);
 
 const maxRowWidth = computed(() => {
   let max = 0;
@@ -868,10 +871,11 @@ const selectAxis = (axisId) => {
   selectedAxis.value = axisId;
 };
 
-onMounted(() => {
+onMounted(async () => {
   if (useUserstore.keyboard) {
     generateKeyboardLayout();  
     generateDisplayKeyboardLayout();
+    await fetchSupportedAxes();
     fetchAdParams();
     if (useUserstore.k_layoutData && useUserstore.k_layoutData.length > 0) {
       updateKeyValues();
@@ -1049,8 +1053,7 @@ const generateKeyboardLayout = () => {
   const keyboardData = useUserstore.keyboard;
   let absoluteYOffset = 0;
   let circleKeyCounter = 0;
-  
-  // 用于标记圆形键对的位置
+
   const circlePairs = [];
   
   keyboardData.k_pcb?.k_layout.forEach((row, rowIndex) => {
@@ -1076,23 +1079,18 @@ const generateKeyboardLayout = () => {
         
         const k_rcArray = k_rc.split(',').map(Number);
         
-        // 检查是否为高键（在所有分支前定义 isTall）
         const isTall = currentHeight > baseKeyHeight;
         
-        // 重要：为圆形键创建特殊的代码，避免与普通键混淆
         if(isCircle) {
           encoderCount.value++;
           circleKeyCounter++;
-          
-          // 记录圆形键的位置
           circlePairs.push({
             row: k_rcArray[0],
             col: k_rcArray[1],
             index: circleKeyCounter
           });
-          
-          // 为圆形键创建特殊的行号（例如 +100），避免与普通键冲突
-          const circleRow = k_rcArray[0] + 100; // 加100以区分普通键
+
+          const circleRow = k_rcArray[0] + 100;
           const circleCol = k_rcArray[1];
           
           const uniqueId = `circle-${circleKeyCounter}-${k_rcArray[0]}-${k_rcArray[1]}`;
@@ -1100,14 +1098,14 @@ const generateKeyboardLayout = () => {
           newRow.push({
             type: 'key',
             code: uniqueId,
-            k_rc: [circleRow, circleCol], // 使用特殊的行号
-            originalMatrix: [k_rcArray[0], k_rcArray[1]], // 保存原始坐标
+            k_rc: [circleRow, circleCol],
+            originalMatrix: [k_rcArray[0], k_rcArray[1]],
             originalRow: k_rcArray[0],
             originalCol: k_rcArray[1],
             uniqueId: `circle-${circleKeyCounter}`,
             width: currentWidth,
             height: currentHeight,
-            isTall: isTall, // 使用之前定义的 isTall
+            isTall: isTall,
             marginLeft: currentMarginLeft,
             marginTop: currentYOffset * baseKeyHeight,
             color: '#444',
@@ -1117,7 +1115,6 @@ const generateKeyboardLayout = () => {
             isBetweenCircles: false
           });
         } else {
-          // 普通键使用原始坐标
           if(keyboardData.k_rc.rows == 5 && keyboardData.k_rc.cols == 5){
             if(rowIndex === 5){currentYOffset = -0.1}
             if(rowIndex === 3){currentYOffset = -0.55}
@@ -1133,7 +1130,7 @@ const generateKeyboardLayout = () => {
             uniqueId: null,
             width: currentWidth,
             height: currentHeight,
-            isTall: isTall, // 使用之前定义的 isTall
+            isTall: isTall,
             marginLeft: currentMarginLeft,
             marginTop: currentYOffset * baseKeyHeight,
             color: '#444',
@@ -1143,8 +1140,6 @@ const generateKeyboardLayout = () => {
             isBetweenCircles: false
           });
         }
-        
-        // 重置为默认值
         currentWidth = baseKeyWidth;
         currentHeight = baseKeyHeight;
         currentMarginLeft = 0;
@@ -1168,8 +1163,6 @@ const generateKeyboardLayout = () => {
     
     layout.push(newRow);
   });
-  
-  // 标记两个圆形键中间的按键
   for (let i = 0; i < circlePairs.length; i += 2) {
     if (i + 1 < circlePairs.length) {
       const leftCircle = circlePairs[i];
@@ -1240,12 +1233,13 @@ const fetchKeymapData = async () => {
     ElMessage.error(`获取键盘映射数据失败: ${error.message}`);
   }
 };
+
 // 从设备获取AD参数
 const fetchAdParams = async () => {  
     const command = new Uint8Array(32);
-    command[0] = 0x38; // func
-    command[1] = 0x38; // code
-    command[2] = 0x30; // key_param
+    command[0] = 0x38;
+    command[1] = 0x38;
+    command[2] = 0x30;
     await useUserstore.hidDevice.sendReport(0x0, command);
     let adc_up_head = await waitForResponse();
     let try_count = 10;
@@ -1268,13 +1262,13 @@ const fetchAdParams = async () => {
       if (adc_param[0] === 0x28 && adc_param[1] === 0x01) {
         if (adc_param[2] === 0xFF) {
           const row_col = adc_param[3];
-          const row = row_col >> 5;       // 高5位为行号
-          const col = row_col & 0x1F;     // 低5位为列号
+          const row = row_col >> 5;
+          const col = row_col & 0x1F;
           const rtmode = adc_param[4];
-          const dead_zone_bottom  = ((adc_param[8] << 8) | adc_param[7])/1000;        // 小端序
-          const SEN_PRESS = ((adc_param[10] << 8) | adc_param[9])/1000;              // 小端序
+          const dead_zone_bottom  = ((adc_param[8] << 8) | adc_param[7])/1000;
+          const SEN_PRESS = ((adc_param[10] << 8) | adc_param[9])/1000;
           const SEN_RETURN = ((adc_param[12] << 8) | adc_param[11])/1000;  
-          const norm_press_distance  = ((adc_param[6] << 8) | adc_param[5])/1000;     // 小端序
+          const norm_press_distance  = ((adc_param[6] << 8) | adc_param[5])/1000;
           const zhouti_type = adc_param[13];
           let zhouti_name = '未知轴体';
           let zhouti_color = '#FFFFFF';
@@ -1286,7 +1280,7 @@ const fetchAdParams = async () => {
           useUserstore.updateAdParam(keyCode, {
             row, col, rtmode, norm_press_distance, 
             SEN_PRESS, SEN_RETURN,dead_zone_bottom,  zhouti_type, zhouti_name, zhouti_color,
-            dead_zone_top: 0.1 // 默认顶部死区
+            dead_zone_top: 0.1
           });
           keyboardLayout.value = keyboardLayout.value.map(rowArr => {
             return rowArr.map(k => {
@@ -1344,11 +1338,8 @@ const updateUserStoreAxleInfo = () => {
 
 const mapEncoderDataToCircleKeys = () => {
   if (!encoderData.value || encoderData.value.length === 0) {
-    console.log('没有旋钮数据可映射');
     return;
   }
-  
-  // 获取所有圆形键
   const circleKeys = [];
   keyboardLayout.value.forEach(row => {
     row.forEach(key => {
@@ -1399,8 +1390,6 @@ const mapEncoderDataToCircleKeys = () => {
   }
 };
 
-const isFetchingEncoder = ref(false);
-// 修改 updateKeyValues 函数
 const updateKeyValues = () => {
   const k_layoutData = useUserstore.k_layoutData;
   if (!keyboardLayout.value.length || !k_layoutData || k_layoutData.length === 0) {
@@ -1414,8 +1403,6 @@ const updateKeyValues = () => {
   if (k_layoutData.length < totalKeyBytes) {
     return;
   }
-
-  // 先更新普通键值（但保留圆形键的现有数据）
   keyboardLayout.value.forEach(row => {
     row.forEach(key => {
       if (key.type === 'key' && !key.isCircle) {
@@ -1436,11 +1423,8 @@ const updateKeyValues = () => {
           key.values[tier.value] = keyLabel;
         }
       }
-      // 圆形键不在这里更新，保留已有的数据结构
     });
   });
-  
-  // 只在没有正在获取时调用
   if (!isFetchingEncoder.value) {
     fetchAllEncoderData();
   }
@@ -1449,7 +1433,6 @@ const updateKeyValues = () => {
 
 
 const fetchAllEncoderData = async () => {
-  // 防止重复调用
   if (isFetchingEncoder.value) {
     console.log('已经在获取旋钮数据中，跳过');
     return;
@@ -1471,17 +1454,11 @@ const fetchAllEncoderData = async () => {
       
       try {
         await useUserstore.hidDevice.sendReport(0x0, command);
-        
-        // 获取响应，可能需要跳过握手包
         let response = await waitForDeviceResponse(2000);
-        
-        // 检查是否是握手包 (0xAA 0x55)
         if (response && response[0] === 0xAA && response[1] === 0x55) {
-          // 这是握手确认包，再等一个真正的数据包
           response = await waitForDeviceResponse(2000);
         }
         
-        // 确保响应有效
         if (response && response.length >= 4) {
           const leftHigh = response[0];
           const leftLow = response[1];
@@ -1518,8 +1495,6 @@ const fetchAllEncoderData = async () => {
       } catch (error) {
         console.error(`获取旋钮数据失败 [层${layer},旋钮${encoderId}]:`, error);
       }
-      
-      // 添加小延迟，避免命令发送太快
       await new Promise(resolve => setTimeout(resolve, 50));
     }
   }
@@ -1547,29 +1522,21 @@ const waitForDeviceResponse = (timeout) => {
 };
 
 // 选择WASD按键
-// 选择WASD按键
 const selectWASD = async() => {
   changenumber.value = true;
   deselectAll();
-  
-  // WASD 对应的标准键码值
-  // 注意：这些值可能需要根据您的实际键码映射调整
   const WASD_KEYCODES = {
-    'W': 0x1A,  // W 的键码
-    'A': 0x04,  // A 的键码
-    'S': 0x16,  // S 的键码
-    'D': 0x07   // D 的键码
+    'W': 0x1A,
+    'A': 0x04,
+    'S': 0x16,
+    'D': 0x07
   };
-  
-  // 或者使用键名比较（如果您的 key.values 存储的是键名）
   const WASD_NAMES = ['W', 'A', 'S', 'D'];
   
   keyboardLayout.value.forEach(row => {
     row.forEach(key => {
       if (key.type === 'key' && key.values && key.values[tier.value]) {
         const keyValue = key.values[tier.value];
-        
-        // 方法1：如果是 D 键，先读取其参数
         if(keyValue === 'D' || keyValue === 0x07) {
           enableRT.value = adParams.value[key.code]?.rtmode === 1;
           triggerDistance.value = -adParams.value[key.code]?.norm_press_distance;
@@ -1579,13 +1546,9 @@ const selectWASD = async() => {
             deadZoneBottom.value = adParams.value[key.code].dead_zone_bottom;
           }
         }
-        
-        // 方法1：比较字符串（如果存储的是字母）
         if (typeof keyValue === 'string' && WASD_NAMES.includes(keyValue)) {
           key.selected = true;
         }
-        
-        // 方法2：比较键码值（如果存储的是数字）
         if (typeof keyValue === 'number') {
           if (keyValue === WASD_KEYCODES.W || 
               keyValue === WASD_KEYCODES.A || 
@@ -1663,9 +1626,9 @@ const saveChanges = async () => {
         return;
       }
       const headerCommand = new Uint8Array(32);
-      headerCommand[0] = 0x37; // 下发帧头第一个字节
-      headerCommand[1] = 0x34; // 下发帧头第二个字节
-      headerCommand[3] = selectedKeys.length; // 数据帧的数量
+      headerCommand[0] = 0x37;
+      headerCommand[1] = 0x34;
+      headerCommand[3] = selectedKeys.length;
       await useUserstore.hidDevice.sendReport(0x0, headerCommand);
 
       let response = await waitForResponse();
@@ -1679,9 +1642,9 @@ const saveChanges = async () => {
       }
       for (const key of selectedKeys) {
         const keyCommand = new Uint8Array(32);
-        keyCommand[0] = 0x81; // 数据帧标识
+        keyCommand[0] = 0x81;
         keyCommand[1] = (key.row << 5) | key.col;
-        keyCommand[2] = key.axisType; // 轴体类型
+        keyCommand[2] = key.axisType;
         await useUserstore.hidDevice.sendReport(0x0, keyCommand);
         response = await waitForResponse();
         retryCount = 10;
@@ -1763,7 +1726,7 @@ const saveChanges = async () => {
       const headerCommand = new Uint8Array(32);
       headerCommand[0] = 0x37;
       headerCommand[1] = 0x33;
-      headerCommand[3] = selectedKeys.length; // 数据帧数量
+      headerCommand[3] = selectedKeys.length;
       await useUserstore.hidDevice.sendReport(0x0, headerCommand);
       let response = await waitForResponse();
       let retryCount = 10;
@@ -1777,9 +1740,9 @@ const saveChanges = async () => {
       for (const key of selectedKeys) {
         const { row, col } = key;
         const keyCommand = new Uint8Array(32);
-        keyCommand[0] = 0x81; // 代表后边是坐标
-        keyCommand[1] = (row << 5) | col; // 坐标
-        keyCommand[2] = enableRT.value?1:0; // 0或1
+        keyCommand[0] = 0x81;
+        keyCommand[1] = (row << 5) | col;
+        keyCommand[2] = enableRT.value?1:0;
         const norm_press_distance = ref(0);
         const selectedAxisObj = axisTypes.value.find(axis => axis.color === key.adParam.zhouti_color);
         if(selectedAxisObj.max >= -triggerDistance.value){
@@ -1787,17 +1750,17 @@ const saveChanges = async () => {
         }else {
           norm_press_distance.value = Math.round(selectedAxisObj.max * 1000); 
         }
-        keyCommand[3] = norm_press_distance.value & 0xFF; // 低字节
-        keyCommand[4] = (norm_press_distance.value >> 8) & 0xFF; // 高字节
+        keyCommand[3] = norm_press_distance.value & 0xFF;
+        keyCommand[4] = (norm_press_distance.value >> 8) & 0xFF;
         const dead_zone_bottom = Math.round(deadZoneBottom.value * 1000);
-        keyCommand[5] = dead_zone_bottom & 0xFF; // 低字节
-        keyCommand[6] = (dead_zone_bottom >> 8) & 0xFF; // 高字节
+        keyCommand[5] = dead_zone_bottom & 0xFF;
+        keyCommand[6] = (dead_zone_bottom >> 8) & 0xFF;
         const SEN_PRESS = Math.round(pressSensitivity.value * 1000);
-        keyCommand[7] = SEN_PRESS & 0xFF; // 低字节
-        keyCommand[8] = (SEN_PRESS >> 8) & 0xFF; // 高字节
+        keyCommand[7] = SEN_PRESS & 0xFF;
+        keyCommand[8] = (SEN_PRESS >> 8) & 0xFF;
         const SEN_RETURN = Math.round(returnSensitivity.value * 1000);
-        keyCommand[9] = SEN_RETURN & 0xFF; // 低字节
-        keyCommand[10] = (SEN_RETURN >> 8) & 0xFF; // 高字节
+        keyCommand[9] = SEN_RETURN & 0xFF;
+        keyCommand[10] = (SEN_RETURN >> 8) & 0xFF;
         await useUserstore.hidDevice.sendReport(0x0, keyCommand);
         response = await waitForResponse();
         retryCount = 10;
@@ -1836,15 +1799,12 @@ const changemaxtriggerDistance = () => {
 
 const toggleKeyboardKey = (key, event) => {
   if (key.type === 'key') {
-    // 圆形键或中间按键完全不可选择
     if (key.isCircle || key.isBetweenCircles) {
-      // 只显示按下动画，不进行任何选择
       pressedKeys.value.add(key.code);
       setTimeout(() => {
         pressedKeys.value.delete(key.code);
       }, 200);
       
-      // 根据不同页面显示不同提示
       if (key.isCircle) {
         ElMessage.info('旋钮键不可选择');
       } else {
@@ -1969,13 +1929,9 @@ const findKeyByCode = (code) => {
 
 const getKeyColor = (key) => {
   if (key.type !== 'key') return '#444';
-  
-  // 圆形键和中间按键永远返回金色，不被任何状态影响
   if (key.isCircle || key.isBetweenCircles) {
-    return '#555'; // 固定金色
+    return '#555';
   }
-  
-  // 普通键的颜色逻辑
   if (activeTab.value === 'switch') {
     if (key.selected && selectedAxis.value !== null) {
       const selectedAxisObj = axisTypes.value.find(axis => axis.id === selectedAxis.value);
@@ -1993,7 +1949,6 @@ const getKeyColor = (key) => {
     }
   }
   
-  // 非switch页面，普通键显示轴体颜色
   if (key.color) return key.color;
   const axisInfo = useUserstore.getAxisForKey(key.k_rc[0], key.k_rc[1]);
   if (axisInfo && axisInfo.color) {
@@ -2005,13 +1960,14 @@ const getKeyColor = (key) => {
     return adParam.zhouti_color;
   }
   
-  return '#444'; // 默认灰色
+  return '#444';
 };
 
 const isKeyCalibrating = (key) => {
   const keyCode = key.code;
-  return calibrationStatus.value[keyCode] === false; // 状态为0表示正在校准
+  return calibrationStatus.value[keyCode] === false;
 };
+
 const startCalibration = async () => {
   try {
     isCalibrating.value = true;
@@ -2044,11 +2000,7 @@ const startCalibrationDataListener = async () => {
   while (isCalibrating.value) {
     const report = await waitForResponse(100);
     if (!report) continue;
-    // 检查是否为校准数据包
-    console.log(report);
-    
     if (report[0] === 0x28 && report[1] === 0x02 && report[2] === 0xff) {
-      // 处理第1个按键数据
       const coord1 = report[3];
       if (coord1 !== 0xFF) {
         const status1 = report[4];
@@ -2076,8 +2028,6 @@ const startCalibrationDataListener = async () => {
           }
         };
       }
-
-      // 处理第2个按键数据
       const coord2 = report[9];
       if (coord2 !== 0xFF) {
         const status2 = report[10];
@@ -2105,8 +2055,6 @@ const startCalibrationDataListener = async () => {
           }
         };
       }
-
-      // 处理第3个按键数据
       const coord3 = report[15];
       if (coord3 !== 0xFF) {
         const status3 = report[16];
@@ -2134,8 +2082,6 @@ const startCalibrationDataListener = async () => {
           }
         };
       }
-
-      // 处理第4个按键数据
       const coord4 = report[21];
       if (coord4 !== 0xFF) {
         const status4 = report[22];
@@ -2164,7 +2110,6 @@ const startCalibrationDataListener = async () => {
         };
       }
     }
-    // 检查是否所有按键校准完成
     else if (report[2] === 0xFA) {
       ElMessage.success('所有按键校准完成');
       isCalibrating.value = false;
@@ -2193,7 +2138,7 @@ const saveCalibration = async () => {
 // 检查按键是否已校准
 const isCalibrated = (key) => {
   const keyCode = key.code;
-  return calibrationStatus.value[keyCode] === true; // 状态为1表示校准成功
+  return calibrationStatus.value[keyCode] === true;
 };
 
 
@@ -2274,8 +2219,7 @@ const generateDisplayKeyboardLayout = () => {
           rawValue: rawValue,
           isCircle: isCircle
         });
-        
-        // 重置为默认值
+
         currentMarginLeft = 0;
         pendingWidth = baseWidth;
         pendingHeight = baseHeight;
@@ -2331,8 +2275,6 @@ const restoreSelection = (prevSelectedValues) => {
 // 拖拽开始时，将键数据存入数据传输对象
 const handleDragStart = (e, key) => {
   if (key.type !== 'key') return;
-  
-  // 圆形键和中间按键禁止拖拽
   if (key.isCircle || key.isBetweenCircles) {
     e.preventDefault();
     e.dataTransfer.effectAllowed = 'none';
@@ -2417,13 +2359,13 @@ const applyDks = async () => {
       return 0;
     });
     let count = getAutoDksIndex();
-    frame[0] = 0x37;     // funcCode
-    frame[1] = 0x37;     // subCode
-    frame[2] = 0x31;     // 0x31 (DKS生效)
-    frame[3] = count;     // dataLength
-    frame[4] = 0x7F;     // keyFlag
-    frame[5] = (row << 5) | col;  // 行列坐标
-    frame[6] = tier.value;        // 层
+    frame[0] = 0x37;
+    frame[1] = 0x37;
+    frame[2] = 0x31;
+    frame[3] = count;
+    frame[4] = 0x7F;
+    frame[5] = (row << 5) | col;
+    frame[6] = tier.value;
     for (let i = 0; i < 4; i++) {
       frame[7 + i] = keycodes[i] & 0xFF;
     }
@@ -2478,13 +2420,13 @@ const clearMatrix = async () => {
       ElMessage.warning('该按键并未设DKS');
       return;
     }
-    frame[0] = 0x37;     // funcCode
-    frame[1] = 0x37;     // subCode
-    frame[2] = 0x32;     // 0x32 (DKS不生效)
-    frame[3] = dksStatus.value[keyCode] + 15;     // dataLength
-    frame[4] = 0xFF;     // keyFlag
-    frame[5] = (row << 5) | col;  // 行列坐标
-    frame[6] = tier.value;        // 层
+    frame[0] = 0x37;
+    frame[1] = 0x37;
+    frame[2] = 0x32;
+    frame[3] = dksStatus.value[keyCode] + 15;
+    frame[4] = 0xFF;
+    frame[5] = (row << 5) | col;
+    frame[6] = tier.value;
     await useUserstore.hidDevice.sendReport(0x0, frame);
     const response = await waitForResponse();
     countconve.value[dksStatus.value[keyCode]] = undefined;
@@ -2504,9 +2446,9 @@ const clearMatrix = async () => {
 const initDks = async () => {
   let index = 10;
   const command = new Uint8Array(32);
-  command[0] = 0x38; // funcCode
-  command[1] = 0x38; // subCode
-  command[2] = 0x33; // DKS数据请求
+  command[0] = 0x38;
+  command[1] = 0x38;
+  command[2] = 0x33;
   await useUserstore.hidDevice.sendReport(0x0, command);
   while(index > 0){
     index--;
@@ -2516,10 +2458,10 @@ const initDks = async () => {
     }
     if (response && response[0] === 0x28 && response[1] === 0x03 && response[4] === 0x7f) {
       const count = response[3];
-      const rowCol = response[5]; // 按键坐标
-      const layer = response[6]; // 层号
-      const keycodes = response.slice(7, 11); // 四个键码
-      const stateBytes = response.slice(11, 23); // 12个状态字节
+      const rowCol = response[5];
+      const layer = response[6];
+      const keycodes = response.slice(7, 11);
+      const stateBytes = response.slice(11, 23);
       dksParams.value.stateBytes = stateBytes;
       const row = rowCol >> 5;
       const col = rowCol & 0x1F;
@@ -2565,10 +2507,10 @@ const handleDksKeyClick = (key) => {
   const dksIndex = dksStatus.value[key.code];
   const response = countconve.value[dksIndex];
   const count = response[3];
-      const rowCol = response[5]; // 按键坐标
-      const layer = response[6]; // 层号
-      const keycodes = response.slice(7, 11); // 四个键码
-      const stateBytes = response.slice(11, 23); // 12个状态字节
+      const rowCol = response[5];
+      const layer = response[6];
+      const keycodes = response.slice(7, 11);
+      const stateBytes = response.slice(11, 23);
       dksParams.value.stateBytes = stateBytes;
       const row = rowCol >> 5;
       const col = rowCol & 0x1F;
@@ -2622,7 +2564,7 @@ const assignKeyToLeft = (key) => {
       value: key.value,
       k_rc: key.k_rc
     };
-    activeLeftIndex.value = null; // 重置选择状态
+    activeLeftIndex.value = null;
     displayKeyboardLayout.value.forEach(row => {
       row.forEach(k => {
         if (k.type === 'key') {
@@ -2656,7 +2598,7 @@ const handleSegmentHover = (segmentIndex) => {
 
 const drawVerticalConnection = (startSeg, endSeg) => {
   const segmentHeight = 100;
-  const x = 56; // 调整x坐标（居中在粗直线上）
+  const x = 56;
   const startY = startSeg * segmentHeight + segmentHeight / 2;
   const endY = endSeg * segmentHeight + segmentHeight / 2 - 40;
   verticalLines.value = verticalLines.value.filter(line => 
@@ -2696,19 +2638,17 @@ const updateMatrixFromVerticalLines = () => {
 const updateConcaveLinesFromMatrix = () => {
   concaveLines.value = [];
   const points = [
-    { x: 100, y: 50 },    // 左上点 (0)
-    { x: 100, y: 170 },   // 左下点 (1)
-    { x: 200, y: 170 },   // 右下点 (2)
-    { x: 200, y: 50 }     // 右上点 (3)
+    { x: 100, y: 50 },
+    { x: 100, y: 170 },
+    { x: 200, y: 170 },
+    { x: 200, y: 50 }
   ];
 
-  // 检查所有可能的连接
   for (let startPoint = 0; startPoint < 4; startPoint++) {
     for (let endPoint = startPoint + 1; endPoint < 4; endPoint++) {
       if (k_rcData.value[startPoint][endPoint]) {
         switch (true) {
           case (startPoint === 0 && endPoint === 1):
-            // 左垂直线
             concaveLines.value.push({
               x1: points[0].x,
               y1: points[0].y,
@@ -2721,7 +2661,6 @@ const updateConcaveLinesFromMatrix = () => {
             break;
             
           case (startPoint === 1 && endPoint === 2):
-            // 下水平线
             concaveLines.value.push({
               x1: points[1].x,
               y1: points[1].y,
@@ -2734,7 +2673,6 @@ const updateConcaveLinesFromMatrix = () => {
             break;
             
           case (startPoint === 2 && endPoint === 3):
-            // 右垂直线
             concaveLines.value.push({
               x1: points[2].x,
               y1: points[2].y,
@@ -2747,7 +2685,6 @@ const updateConcaveLinesFromMatrix = () => {
             break;
             
           case (startPoint === 0 && endPoint === 2):
-            // 左上到右下（经过左下）
             concaveLines.value.push({
               x1: points[0].x,
               y1: points[0].y,
@@ -2799,7 +2736,6 @@ const updateConcaveLinesFromMatrix = () => {
             break;
             
           case (startPoint === 1 && endPoint === 3):
-            // 左下到右上（经过右下）
             concaveLines.value.push({
               x1: points[1].x,
               y1: points[1].y,
@@ -2823,12 +2759,9 @@ const updateConcaveLinesFromMatrix = () => {
       }
     }
   }
-  
-  // 确保对角线连接时，中间的点也被激活显示
   for (let i = 0; i < 4; i++) {
     for (let j = i + 1; j < 4; j++) {
       if (k_rcData.value[i][j]) {
-        // 激活路径上的所有中间点
         for (let k = i; k <= j; k++) {
           k_rcData.value[k][k] = true;
         }
@@ -2868,7 +2801,6 @@ const updateMatrixFromStateBytes = (stateBytes) => {
 // 添加事件监听器，在鼠标松开时停止绘制
 onMounted(() => {
   window.addEventListener('mouseup', stopDrawing);
-  // 添加鼠标移动事件监听
   window.addEventListener('mousemove', handleMouseMove);
 });
 onUnmounted(() => {
@@ -2881,7 +2813,7 @@ const handleMouseMove = (e) => {
     if (container) {
       const rect = container.getBoundingClientRect();
       const y = e.clientY - rect.top;
-      const segmentIndex = Math.floor(y / 100); // 每个段高度为100px
+      const segmentIndex = Math.floor(y / 100);
       
       if (segmentIndex >= 0 && segmentIndex < 4 && segmentIndex > startSegment.value) {
         handleSegmentHover(segmentIndex);
@@ -2917,10 +2849,10 @@ const applySocd = async () => {
   }
     let count = getAutoSocdIndex();
     const command = new Uint8Array(32);
-    command[0] = 0x37; // 功能码
-    command[1] = 0x38; // SOCD子码
-    command[2] = 0x31; // SOCD生效
-    command[3] = count; // 固定值
+    command[0] = 0x37;
+    command[1] = 0x38;
+    command[2] = 0x31;
+    command[3] = count;
     command[4] = 0x7F;
     const row1 = socdKeys.value[0].row;
     const col1 = socdKeys.value[0].col;
@@ -2956,32 +2888,29 @@ const applySocd = async () => {
     }
 };
 
-// 清除SOCD设置 - 根据图片修正协议
+// 清除SOCD设置
 const clearSocd = async () => {
   if (!socdKeys.value[0] || !socdKeys.value[1]) {
     ElMessage.warning('请先选择两个按键');
     return;
   }
-  
   try {
-    // 获取第一个键的坐标
     const row1 = socdKeys.value[0].row;
     const col1 = socdKeys.value[0].col;
     const keyCode1 = `key-${row1}-${col1}`;
     const row2 = socdKeys.value[1].row;
     const col2 = socdKeys.value[1].col;
     const keyCode2 = `key-${row2}-${col2}`;
-    // 检查SOCD状态
     if (socdStatus.value[keyCode1] === undefined || socdStatus.value[keyCode2] === undefined) {
       ElMessage.warning('该按键并未设SOCD');
       return;
     }
     
     const command = new Uint8Array(32);
-    command[0] = 0x37; // 功能码
-    command[1] = 0x38; // SOCD子码
-    command[2] = 0x32; // SOCD清除
-    command[3] = socdStatus.value[keyCode1] + 31; // 使用正确的索引
+    command[0] = 0x37;
+    command[1] = 0x38;
+    command[2] = 0x32;
+    command[3] = socdStatus.value[keyCode1] + 31;
     command[4] = 0xFF;
     command[5] = (row1 << 5) | col1;
     command[6] = (row2 << 5) | col2;
@@ -2994,15 +2923,11 @@ const clearSocd = async () => {
     
     if (response && response[0] === 0xAA && response[1] === 0x55) {
       const keyCode2 = `key-${row2}-${col2}`;
-      
-      // 清除状态
       countsocd.value[socdStatus.value[keyCode1]] = undefined;
       socdStatus.value[keyCode1] = undefined;
       socdStatus.value[keyCode2] = undefined;
       tierSOCD.value[keyCode1] = undefined;
       tierSOCD.value[keyCode2] = undefined;
-      
-      // 重置UI
       keyboardLayout.value.forEach(row => {
         row.forEach(key => {
           if (key.type === 'key') {
@@ -3027,9 +2952,9 @@ const clearSocd = async () => {
 const initSocd = async () => {
     let index = 10;
     const command = new Uint8Array(32);
-    command[0] = 0x38; // 功能码
-    command[1] = 0x38; // 子码
-    command[2] = 0x34; // SOCD查询
+    command[0] = 0x38;
+    command[1] = 0x38;
+    command[2] = 0x34;
     await useUserstore.hidDevice.sendReport(0x0, command);
     
     while(index > 0){
@@ -3040,8 +2965,8 @@ const initSocd = async () => {
             let count = response[3];
             const rowCol1 = response[5];
             const rowCol2 = response[6];
-            const layer = response[7];  // 层号
-            const socdType = response[8]; // SOCD类型 (字节8)
+            const layer = response[7];
+            const socdType = response[8];
             const row1 = rowCol1 >> 5;
             const col1 = rowCol1 & 0x1F;
             const row2 = rowCol2 >> 5;
@@ -3056,15 +2981,13 @@ const initSocd = async () => {
             tierSOCD.value[keyCode1] = layer;
             tierSOCD.value[keyCode2] = layer;
             selectedSocdMode.value = socdType;
-            
-            // 获取键值 - 在这里处理圆形键
+
             let key1Value = '';
             let key2Value = '';
             for (const row of keyboardLayout.value) {
                 for (const key of row) {
                     if (key.type === 'key') {
                         if (key.k_rc[0] === row1 && key.k_rc[1] === col1) {
-                            // 如果是圆形键，获取其 label 属性
                             if (key.isCircle && key.values[tier.value] && typeof key.values[tier.value] === 'object') {
                                 key1Value = key.values[tier.value].label || '';
                             } else {
@@ -3103,9 +3026,9 @@ const initSocd = async () => {
 const handleSocdKeyClick = (key) => {
     const socdIndex = socdStatus.value[key.code];
     const socdData = countsocd.value[socdIndex];
-    selectedSocdMode.value = socdData[3]; // 字节3是SOCD类型
-    const keyCode1 = socdData[0]; // 第一个键的键码
-    const keyCode2 = socdData[1]; // 第二个键的键码
+    selectedSocdMode.value = socdData[3];
+    const keyCode1 = socdData[0];
+    const keyCode2 = socdData[1];
     const row1 = keyCode1 >> 5;
     const col1 = keyCode1 & 0x1F;
     const row2 = keyCode2 >> 5;
@@ -3119,7 +3042,6 @@ const handleSocdKeyClick = (key) => {
             if (key.type !== 'key') continue;
             const [keyRow, keyCol] = key.k_rc;
             if (keyRow === row1 && keyCol === col1) {
-                // 如果是圆形键，获取其 label 属性
                 if (key.isCircle && key.values[tier.value] && typeof key.values[tier.value] === 'object') {
                     key1Value = key.values[tier.value].label || '';
                 } else {
@@ -3176,8 +3098,6 @@ const onSocdDrop = (e, index) => {
         ElMessage.warning('不能选择相同的键作为SOCD对');
         return;
       }
-      
-      // 从键盘布局中找到对应的键，检查是否是圆形键
       let displayValue = keyData.value;
       for (const row of keyboardLayout.value) {
         for (const key of row) {
@@ -3253,10 +3173,10 @@ const handleConcaveMouseMove = (e) => {
 // 绘制凹形连接
 const drawConcaveConnection = (startPoint, endPoint) => {
   const points = [
-    { x: 100, y: 50 },    // 左上点 (0)
-    { x: 100, y: 170 },   // 左下点 (1)
-    { x: 200, y: 170 },  // 右下点 (2)
-    { x: 200, y: 50 }    // 右上点 (3)
+    { x: 100, y: 50 },
+    { x: 100, y: 170 },
+    { x: 200, y: 170 },
+    { x: 200, y: 50 } 
   ];
   concaveLines.value = concaveLines.value.filter(line => 
     line.startPoint !== startPoint
@@ -3305,7 +3225,7 @@ const drawConcaveConnection = (startPoint, endPoint) => {
   }
   if (startPoint === 0 && endPoint === 2) {
     dksParams.value.stateBytes[0] = 0;
-    dksParams.value.stateBytes[3] = 0x0c;//加个判断
+    dksParams.value.stateBytes[3] = 0x0c;
     dksParams.value.stateBytes[4] = 0;
     dksParams.value.stateBytes[5] = 0;
     dksParams.value.stateBytes[1] = 0x03
@@ -3331,10 +3251,10 @@ const drawConcaveConnection = (startPoint, endPoint) => {
   }
   if (startPoint === 0 && endPoint === 3) {
     dksParams.value.stateBytes[0] = 0;
-    dksParams.value.stateBytes[3] = 0x0c;//加个判断
+    dksParams.value.stateBytes[3] = 0x0c;
     dksParams.value.stateBytes[4] = 0;
     dksParams.value.stateBytes[5] = 0;
-    dksParams.value.stateBytes[6] = 0x30;//加个判断
+    dksParams.value.stateBytes[6] = 0x30;
     dksParams.value.stateBytes[7] = 0;
     dksParams.value.stateBytes[8] = 0;
     dksParams.value.stateBytes[1] = 0x03;
@@ -3369,7 +3289,7 @@ const drawConcaveConnection = (startPoint, endPoint) => {
   }
   if (startPoint === 1 && endPoint === 3) {
     dksParams.value.stateBytes[3] = 0;
-    dksParams.value.stateBytes[6] = 0x30;//加个判断
+    dksParams.value.stateBytes[6] = 0x30;
     dksParams.value.stateBytes[7] = 0;
     dksParams.value.stateBytes[8] = 0;
     dksParams.value.stateBytes[4] = 0x0c;
@@ -3515,15 +3435,15 @@ const applyMt = async () => {
   try {
     let count = getAutoMtIndex();
     const command = new Uint8Array(32);
-    command[0] = 0x37; // 功能码
-    command[1] = 0x39; // MT子码
-    command[2] = 0x31; // MT生效
+    command[0] = 0x37;
+    command[1] = 0x39;
+    command[2] = 0x31;
     command[3] = count;
     command[4] = 0x7F;
     const row = selectedMtKey.value.k_rc[0];
     const col = selectedMtKey.value.k_rc[1];
-    command[5] = (row << 5) | col; // MT键坐标
-    command[6] = tier.value; // 层号
+    command[5] = (row << 5) | col;
+    command[6] = tier.value;
     command[7] = mtKeys.value[0].rawValue
     command[8] = mtKeys.value[1].rawValue;
     command[9] = timeMT.value & 0xFF;
@@ -3575,14 +3495,14 @@ const clearMt = async () => {
     }
     
     const command = new Uint8Array(32);
-    command[0] = 0x37; // 功能码
-    command[1] = 0x39; // MT子码
-    command[2] = 0x32; // MT清除
+    command[0] = 0x37;
+    command[1] = 0x39;
+    command[2] = 0x32;
     command[3] = mtStatus.value[keyCode] + 47;
     command[4] = 0xFF;
     command[5] = (row << 5) | col;
     
-    command[6] = tier.value; // 层号
+    command[6] = tier.value;
     await useUserstore.hidDevice.sendReport(0x0, command);
     const response = await waitForResponse();
     
@@ -3601,13 +3521,12 @@ const clearMt = async () => {
   }
 };
 
-// 修改 initMt 函数
 const initMt = async () => {
   let index = 10;
   const command = new Uint8Array(32);
-  command[0] = 0x38; // 功能码
-  command[1] = 0x38; // 子码
-  command[2] = 0x35; // MT查询
+  command[0] = 0x38;
+  command[1] = 0x38;
+  command[2] = 0x35;
   await useUserstore.hidDevice.sendReport(0x0, command);
   
   while(index > 0){
@@ -3616,17 +3535,16 @@ const initMt = async () => {
     if(response && response[2] === 0xfa){ break; }
     if (response && response[0] === 0x28 && response[1] === 0x05 && response[4] === 0x7f) {
       let count = response[3];
-      const rowCol = response[5]; // MT键坐标
-      const layer = response[6]; // 层号
-      const clickKeycode = response[7]; // 单击键值
-      const holdKeycode = response[8]; // 长按键值
-      const holdTime = (response[10] << 8) | response[9]; // 长按时间
+      const rowCol = response[5];
+      const layer = response[6];
+      const clickKeycode = response[7];
+      const holdKeycode = response[8];
+      const holdTime = (response[10] << 8) | response[9];
       
       const row = rowCol >> 5;
       const col = rowCol & 0x1F;
       const keyCode = `key-${row}-${col}`;
       
-      // 设置选中的MT键
       for (const row of keyboardLayout.value) {
         for (const key of row) {
           if (key.type === 'key' && !key.isCircle && key.k_rc[0] === row && key.k_rc[1] === col) {
@@ -3636,8 +3554,7 @@ const initMt = async () => {
           }
         }
       }
-      
-      // 存储解析后的数据，而不是原始响应
+
       countmt.value[count - 47] = {
         rowCol: rowCol,
         layer: layer,
@@ -3654,7 +3571,6 @@ const initMt = async () => {
       tierMT.value[keyCode] = layer;
       timeMT.value = holdTime;
       
-      // 获取单击键值
       let clickKeyValue = '';
       let clickRawValue = clickKeycode;
       for (const row of displayKeyboardLayout.value) {
@@ -3666,8 +3582,7 @@ const initMt = async () => {
           }
         }
       }
-      
-      // 获取长按键值
+
       let holdKeyValue = '';
       let holdRawValue = holdKeycode;
       for (const row of displayKeyboardLayout.value) {
@@ -3679,8 +3594,7 @@ const initMt = async () => {
           }
         }
       }
-      
-      // 更新存储的键值
+
       countmt.value[count - 47].clickKeyValue = clickKeyValue;
       countmt.value[count - 47].holdKeyValue = holdKeyValue;
       countmt.value[count - 47].clickRawValue = clickRawValue;
@@ -3706,7 +3620,6 @@ const initMt = async () => {
   }
 };
 
-// 修改 handleMtKeyClick 函数
 const handleMtKeyClick = (key) => {
     const mtIndex = mtStatus.value[key.code];
     const mtData = countmt.value[mtIndex];
@@ -3716,14 +3629,10 @@ const handleMtKeyClick = (key) => {
     const clickKeycode = mtData.clickKeycode;
     const holdKeycode = mtData.holdKeycode;
     const holdTime = mtData.holdTime;
-    
     timeMT.value = holdTime;
-    
-    // 获取单击键值
     let clickKeyValue = mtData.clickKeyValue;
     let clickRawValue = mtData.clickRawValue;
     
-    // 如果没有存储的值，重新查找
     if (!clickKeyValue) {
       for (const row of displayKeyboardLayout.value) {
         for (const displayKey of row) {
@@ -3737,8 +3646,7 @@ const handleMtKeyClick = (key) => {
         }
       }
     }
-    
-    // 获取长按键值
+
     let holdKeyValue = mtData.holdKeyValue;
     let holdRawValue = mtData.holdRawValue;
     
@@ -3851,16 +3759,16 @@ const applyTgl = async () => {
   try {
     let count = getAutoTglIndex();
     const command = new Uint8Array(32);
-    command[0] = 0x37; // 功能码
-    command[1] = 0x3A; // TGL子码
-    command[2] = 0x31; // TGL生效
-    command[3] = count; // 固定值
+    command[0] = 0x37;
+    command[1] = 0x3A;
+    command[2] = 0x31;
+    command[3] = count;
     command[4] = 0x7F;
     const row = selectedTglKey.value.k_rc[0];
     const col = selectedTglKey.value.k_rc[1];
-    command[5] = (row << 5) | col; // TGL键坐标
-    command[6] = tier.value; // 层号
-    command[7] = tglKeys.value[0].rawValue; // TGL绑定的键值
+    command[5] = (row << 5) | col;
+    command[6] = tier.value;
+    command[7] = tglKeys.value[0].rawValue;
     command[8] =  timeTGL.value & 0xFF;
     command[9] =  (timeTGL.value >> 8) & 0xFF;
     const stateBytes = command.slice(5, 9);
@@ -3909,13 +3817,13 @@ const clearTgl = async () => {
     }
     
     const command = new Uint8Array(32);
-    command[0] = 0x37; // 功能码
-    command[1] = 0x3A; // TGL子码
-    command[2] = 0x32; // TGL清除
-    command[3] = tglStatus.value[keyCode] + 63; // 固定值
+    command[0] = 0x37;
+    command[1] = 0x3A;
+    command[2] = 0x32;
+    command[3] = tglStatus.value[keyCode] + 63;
     command[4] = 0xFF;
     command[5] = (row << 5) | col;0
-    command[6] = tier.value; // 层号
+    command[6] = tier.value;
     await useUserstore.hidDevice.sendReport(0x0, command);
     
     const response = await waitForResponse();
@@ -3933,13 +3841,12 @@ const clearTgl = async () => {
   }
 };
 
-// 修改 initTgl 函数
 const initTgl = async () => {
   let index = 10;
   const command = new Uint8Array(32);
-  command[0] = 0x38; // 功能码
-  command[1] = 0x38; // 子码
-  command[2] = 0x36; // TGL查询
+  command[0] = 0x38;
+  command[1] = 0x38;
+  command[2] = 0x36;
   await useUserstore.hidDevice.sendReport(0x0, command);
   
   while(index > 0){
@@ -3949,15 +3856,14 @@ const initTgl = async () => {
     
     if (response && response[0] === 0x28 && response[1] === 0x06 && response[4] === 0x7f) {
       let count = response[3];
-      const rowCol = response[5]; // TGL键坐标
-      const layer = response[6]; // 层号
-      const tglKeycode = response[7]; // TGL绑定的键值
-      const holdTime = (response[9] << 8) | response[8]; // 长按时间
+      const rowCol = response[5];
+      const layer = response[6];
+      const tglKeycode = response[7];
+      const holdTime = (response[9] << 8) | response[8];
       const row = rowCol >> 5;
       const col = rowCol & 0x1F;
       const keyCode = `key-${row}-${col}`;
       
-      // 设置选中的TGL键
       for (const row of keyboardLayout.value) {
         for (const key of row) {
           if (key.type === 'key' && !key.isCircle && key.k_rc[0] === row && key.k_rc[1] === col) {
@@ -3967,8 +3873,7 @@ const initTgl = async () => {
           }
         }
       }
-      
-      // 存储解析后的数据
+
       counttgl.value[count - 63] = {
         rowCol: rowCol,
         layer: layer,
@@ -3981,8 +3886,7 @@ const initTgl = async () => {
       tglStatus.value[keyCode] = count - 63;
       tierTGL.value[keyCode] = layer;
       timeTGL.value = holdTime;
-      
-      // 获取TGL绑定的键值
+
       let tglKeyValue = '';
       let tglRawValue = tglKeycode;
       for (const row of displayKeyboardLayout.value) {
@@ -3995,11 +3899,9 @@ const initTgl = async () => {
         }
       }
       
-      // 更新存储的键值
       counttgl.value[count - 63].tglKeyValue = tglKeyValue;
       counttgl.value[count - 63].tglRawValue = tglRawValue;
-      
-      // 设置TGL键
+
       tglKeys.value = [
         { 
           value: tglKeyValue || `0x${tglKeycode.toString(16)}`,
@@ -4013,23 +3915,18 @@ const initTgl = async () => {
   }
 };
 
-// 修改 handleTglKeyClick 函数
 const handleTglKeyClick = (key) => {
     const tglIndex = tglStatus.value[key.code];
     const tglData = counttgl.value[tglIndex];
-    
     if (!tglData) return;
-    
     const tglKeycode = tglData.tglKeycode;
     const holdTime = tglData.holdTime;
     
     timeTGL.value = holdTime;
-    
-    // 获取TGL绑定的键值
+
     let tglKeyValue = tglData.tglKeyValue;
     let tglRawValue = tglData.tglRawValue;
-    
-    // 如果没有存储的值，重新查找
+
     if (!tglKeyValue) {
       for (const row of displayKeyboardLayout.value) {
         for (const displayKey of row) {
@@ -4076,13 +3973,11 @@ const onRsDrop = (e, index) => {
         ElMessage.warning('不能选择相同的键作为RS对');
         return;
       }
-      
-      // 从键盘布局中找到对应的普通键
       let displayValue = keyData.value;
       let rawValue = keyData.rawValue;
       for (const row of keyboardLayout.value) {
         for (const key of row) {
-          if (key.type === 'key' && !key.isCircle && // 只找普通键
+          if (key.type === 'key' && !key.isCircle &&
               key.k_rc[0] === keyData.k_rc[0] && 
               key.k_rc[1] === keyData.k_rc[1]) {
             displayValue = key.values[tier.value] || keyData.value;
@@ -4166,31 +4061,22 @@ const applyRs = async () => {
   try {
     let count = getAutoRsIndex();
     const command = new Uint8Array(32);
-    command[0] = 0x37; // 功能码
-    command[1] = 0x3B; // RS子码
-    command[2] = 0x31; // RS生效
-    command[3] = count; // 固定值
+    command[0] = 0x37;
+    command[1] = 0x3B;
+    command[2] = 0x31;
+    command[3] = count;
     command[4] = 0x7F;
-    
     const row1 = rsKeys.value[0].row;
     const col1 = rsKeys.value[0].col;
-    command[5] = (row1 << 5) | col1; // 键1坐标
-    
+    command[5] = (row1 << 5) | col1;
     const row2 = rsKeys.value[1].row;
     const col2 = rsKeys.value[1].col;
-    command[6] = (row2 << 5) | col2; // 键2坐标
-    
-    command[7] = tier.value; // 层号
-    
-    // 触发距离（字节8-9，小端序）
+    command[6] = (row2 << 5) | col2;
+    command[7] = tier.value;
     const triggerDistanceValue = Math.round(rsTriggerDistance.value * 1000);
-    command[8] = triggerDistanceValue & 0xFF; // 低字节
-    command[9] = (triggerDistanceValue >> 8) & 0xFF; // 高字节
-    
-    // 快速触发开关
+    command[8] = triggerDistanceValue & 0xFF;
+    command[9] = (triggerDistanceValue >> 8) & 0xFF;
     command[10] = rsEnableRT.value ? 0x01 : 0x00;
-    
-    // 其他字节填充为0
     for (let i = 11; i < 32; i++) {
       command[i] = 0x00;
     }
@@ -4202,8 +4088,6 @@ const applyRs = async () => {
     if (response && response[0] === 0xAA && response[1] === 0x55) {
       const keyCode1 = `key-${row1}-${col1}`;
       const keyCode2 = `key-${row2}-${col2}`;
-      
-      // 清除旧的RS状态
       Object.keys(rsStatus.value).forEach(key => {
         if (rsStatus.value[key] === count - 79) {
           delete rsStatus.value[key];
@@ -4216,14 +4100,11 @@ const applyRs = async () => {
           delete tierRS.value[key];
         }
       });
-      
-      // 设置新的RS状态
       tierRS.value[keyCode1] = tier.value;
       tierRS.value[keyCode2] = tier.value;
       countrs.value[count - 79] = stateBytes;
       rsStatus.value[keyCode1] = count - 79;
       rsStatus.value[keyCode2] = count - 79;
-      
       ElMessage.success('RS设置成功');
     } else {
       throw new Error('设备响应异常');
@@ -4254,16 +4135,14 @@ const clearRs = async () => {
     }
     
     const command = new Uint8Array(32);
-    command[0] = 0x37; // 功能码
-    command[1] = 0x3B; // RS子码
-    command[2] = 0x32; // RS清除
-    command[3] = rsStatus.value[keyCode1] + 79; // 使用正确的索引
+    command[0] = 0x37;
+    command[1] = 0x3B;
+    command[2] = 0x32;
+    command[3] = rsStatus.value[keyCode1] + 79;
     command[4] = 0xFF;
     command[5] = (row1 << 5) | col1;
     command[6] = (row2 << 5) | col2;
-    command[7] = tier.value; // 层号
-    
-    // 其余字节填充0
+    command[7] = tier.value;
     for (let i = 8; i < 32; i++) {
       command[i] = 0x00;
     }
@@ -4305,17 +4184,12 @@ const initRs = async () => {
     
     if (response && response[0] === 0x28 && response[1] === 0x07 && response[4] === 0x7f) {
       let count = response[3];
-      const rowCol1 = response[5]; // 键1坐标
-      const rowCol2 = response[6]; // 键2坐标
-      const layer = response[7]; // 层号
-      
-      // 触发距离
+      const rowCol1 = response[5];
+      const rowCol2 = response[6];
+      const layer = response[7];
       const triggerDistanceRaw = (response[9] << 8) | response[8];
       const triggerDistance = triggerDistanceRaw / 1000;
-      
-      // 快速触发开关
       const enableRT = response[10] === 0x01;
-      
       const row1 = rowCol1 >> 5;
       const col1 = rowCol1 & 0x1F;
       const row2 = rowCol2 >> 5;
@@ -4324,8 +4198,6 @@ const initRs = async () => {
       const stateBytes = response.slice(5, 12);
       const keyCode1 = `key-${row1}-${col1}`;
       const keyCode2 = `key-${row2}-${col2}`;
-      
-      // 获取键值 - 在这里处理圆形键
       let key1Value = '';
       let key2Value = '';
       let key1RawValue = null;
@@ -4334,7 +4206,6 @@ const initRs = async () => {
       for (const row of keyboardLayout.value) {
         for (const key of row) {
           if (key.type === 'key') {
-            // 检查是否是普通键（isCircle === false）且坐标匹配
             if (!key.isCircle && key.k_rc[0] === row1 && key.k_rc[1] === col1) {
               key1Value = key.values[tier.value] || '';
               key1RawValue = key.rawValue;
@@ -4346,8 +4217,6 @@ const initRs = async () => {
           }
         }
       }
-      
-      // 存储解析后的数据
       countrs.value[count - 79] = {
         key1: { row: row1, col: col1 },
         key2: { row: row2, col: col2 },
@@ -4381,8 +4250,6 @@ const initRs = async () => {
           col: col2
         }
       ];
-      
-      // 更新设置
       rsTriggerDistance.value = triggerDistance;
       rsEnableRT.value = enableRT;
     }
@@ -4404,8 +4271,6 @@ const handleRsKeyClick = (key) => {
   const col1 = key1.col;
   const row2 = key2.row;
   const col2 = key2.col;
-  
-  // 使用存储的键值
   rsKeys.value = [
     { 
       value: key1Value,
@@ -4423,7 +4288,6 @@ const handleRsKeyClick = (key) => {
     }
   ];
   
-  // 高亮选中的普通键，而不是圆形键
   keyboardLayout.value.forEach(row => {
     row.forEach(mainKey => {
       if (mainKey.type === 'key' && !mainKey.isCircle) {
@@ -4435,6 +4299,89 @@ const handleRsKeyClick = (key) => {
         }
       }
     });
+  });
+};
+
+// 查询键盘支持的轴体类型
+const fetchSupportedAxes = async () => {
+  if (!useUserstore.hidDevice || !useUserstore.hidDevice.opened) {
+    console.log('设备未连接，轴体列表为空');
+    axisTypes.value = [];
+    return;
+  }
+  
+  try {
+    const command = new Uint8Array(32);
+    command[0] = 0x38;
+    command[1] = 0x38;
+    command[2] = 0x38;
+    
+    await useUserstore.hidDevice.sendReport(0x0, command);
+    let response = await waitForResponse(2000);
+    let tryCount = 10;
+    while (tryCount > 0 && !(response && response[0] === 0xAA && response[1] === 0x55)) {
+      response = await waitForResponse(2000);
+      tryCount--;
+    }
+    
+    if (tryCount === 0) {
+      axisTypes.value = [];
+      return;
+    }
+  
+    const dataResponse = await waitForResponse(2000);
+    if (dataResponse && dataResponse[0] === 0x28 && dataResponse[1] === 0x08) {
+      const axisIds = [];
+      for (let i = 2; i <= 11; i++) {
+        const axisId = dataResponse[i];
+        if (axisId === 0xFF) {
+          break;
+        }
+        if (axisId !== 0x00 && axisId !== 0xFF) {
+          axisIds.push(axisId);
+        }
+      }
+      
+      if (axisIds.length > 0) {
+        const supportedAxes = [];
+        for (const id of axisIds) {
+          const axisInfo = axisMapping[id];
+          if (axisInfo) {
+            supportedAxes.push({
+              id: id,
+              name: axisInfo.name,
+              color: axisInfo.color,
+              max: axisInfo.max
+            });
+          } else {
+            supportedAxes.push({
+              id: id,
+              name: `轴体(0x${id.toString(16)})`,
+              color: '#CCCCCC',
+              max: 3.3
+            });
+          }
+        }
+        axisTypes.value = sortAxisTypes(supportedAxes);
+        return;
+      }
+    }
+    axisTypes.value = [];
+  } catch (error) {
+    console.error('查询轴体类型失败:', error);
+    axisTypes.value = [];
+  }
+};
+
+// 对轴体列表进行排序
+const sortAxisTypes = (axes) => {
+  return [...axes].sort((a, b) => {
+    const indexA = axisDisplayOrder.indexOf(a.id);
+    const indexB = axisDisplayOrder.indexOf(b.id);
+    if (indexA === -1 && indexB === -1) return 0;
+    if (indexA === -1) return 1;
+    if (indexB === -1) return -1;
+    return indexA - indexB;
   });
 };
 
@@ -5686,5 +5633,12 @@ const handleRsKeyClick = (key) => {
   opacity: 0.8;
   margin-top: 2px;
   line-height: 1;
+}
+
+.loading-axis {
+  color: #ccc;
+  padding: 20px;
+  text-align: center;
+  font-size: 14px;
 }
 </style>

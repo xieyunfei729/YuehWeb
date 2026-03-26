@@ -11,7 +11,7 @@
                 <el-tag class="nav-tag" @click="navigate('home')">{{ '改键' }}</el-tag>
                 <el-tag class="nav-tag" @click="navigate('macro')">{{ '宏定义' }}</el-tag>
                 <el-tag class="nav-tag" @click="navigate('lamp')">{{ '灯光' }}</el-tag>
-                <el-tag class="nav-tag" @click="navigate('magnetism')">{{ '磁轴' }}</el-tag>
+                <el-tag class="nav-tag" @click="navigate('magnetism')" v-if="showMagnetismTab" >{{ '磁轴' }}</el-tag>
                 <!-- <el-tag class="nav-tag" @click="navigate('Text')">{{ '测试' }}</el-tag> -->
                 <el-tag class="nav-tag" @click="navigate('seting')">{{ '设置' }}</el-tag>
             </div>
@@ -36,17 +36,23 @@
 </template>
 
 <script setup>
-import { ref, onMounted, computed } from 'vue'
+import { ref, onMounted, computed,watch  } from 'vue'
 import { useRouter } from 'vue-router';
-import { ElMessage } from 'element-plus'
-import { useKeyboardStore } from '@/stores/keyboardStore'
 import useUserStore from '@/stores/useUserStore'
 
 const useUserstore = useUserStore();
 
-const keyboard = useKeyboardStore()
 const router = useRouter();
 const isChecking = ref(false)
+
+const showMagnetismTab = computed(() => {
+    console.log( useUserstore.windows.includes(0x37));
+    
+    if (!useUserstore.windows || useUserstore.windows.length === 0) {
+        return false;
+    }
+    return useUserstore.windows.includes(0x37);
+})
 
 // 修改连接状态计算
 const connectionStatus = computed(() => {
@@ -62,9 +68,23 @@ const statusText = computed(() => {
   return !useUserstore.isConnecting ? useUserstore.keyboard.name : '未连接'
 })
 
-onMounted(() => {
+// const checkWindowsData = () => {
+//     console.log('windows数据:', useUserstore.windows);
+//     if (useUserstore.windows && useUserstore.windows.length > 0) {
+//         console.log('包含0x37(磁轴):', useUserstore.windows.includes(0x37));
+//     }
+// }
+
+onMounted(async () => {
   router.push('/'+'home')
 });
+
+// watch(() => useUserstore.windows, (newVal) => {
+//     if (newVal) {
+//         checkWindowsData();
+//     }
+// }, { deep: true });
+
 
 </script>
 
