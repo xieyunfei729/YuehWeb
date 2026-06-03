@@ -348,7 +348,7 @@
 </template>
 
 <script setup>
-import { ref, watch,onMounted } from 'vue'
+import { ref, watch, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import { JosnGet } from "@/api/josnget";
 import useUserStore from '@/stores/useUserStore'
@@ -378,6 +378,87 @@ const isBootloader = ref(true)
 const deviceStatusMessage = ref('等待设备连接...')
 const initbootloader = ref(false);
 const stemter = ref(false);
+
+// 本地存储的key常量
+const STORAGE_KEYS = {
+  DEVICE_INFO: 'keyboard_device_info',
+  PROJECT_DATA: 'keyboard_project_data',
+  DEVICE_UID: 'keyboard_device_uid'
+}
+
+// 保存设备信息到本地存储
+const saveDeviceInfoToStorage = (info) => {
+  if (info) {
+    localStorage.setItem(STORAGE_KEYS.DEVICE_INFO, JSON.stringify(info))
+  }
+}
+
+// 从本地存储获取设备信息
+const getDeviceInfoFromStorage = () => {
+  const stored = localStorage.getItem(STORAGE_KEYS.DEVICE_INFO)
+  if (stored) {
+    try {
+      return JSON.parse(stored)
+    } catch (e) {
+      // console.error('解析设备信息失败', e)
+      return null
+    }
+  }
+  return null
+}
+
+// 保存Project数据到本地存储
+const saveProjectToStorage = (projectData) => {
+  if (projectData && projectData.length) {
+    const serialized = Array.from(projectData)
+    localStorage.setItem(STORAGE_KEYS.PROJECT_DATA, JSON.stringify(serialized))
+  }
+}
+
+// 从本地存储获取Project数据
+const getProjectFromStorage = () => {
+  const stored = localStorage.getItem(STORAGE_KEYS.PROJECT_DATA)
+  if (stored) {
+    try {
+      const parsed = JSON.parse(stored)
+      return new Uint8Array(parsed)
+    } catch (e) {
+      // console.error('解析Project数据失败', e)
+      return null
+    }
+  }
+  return null
+}
+
+// 保存设备UID到本地存储
+const saveDeviceUidToStorage = (uid) => {
+  if (uid && uid.length) {
+    const serialized = Array.from(uid)
+    localStorage.setItem(STORAGE_KEYS.DEVICE_UID, JSON.stringify(serialized))
+  }
+}
+
+// 从本地存储获取设备UID
+const getDeviceUidFromStorage = () => {
+  const stored = localStorage.getItem(STORAGE_KEYS.DEVICE_UID)
+  if (stored) {
+    try {
+      const parsed = JSON.parse(stored)
+      return new Uint8Array(parsed)
+    } catch (e) {
+      // console.error('解析设备UID失败', e)
+      return null
+    }
+  }
+  return null
+}
+
+// 清除所有设备相关的本地存储
+const clearDeviceStorage = () => {
+  localStorage.removeItem(STORAGE_KEYS.DEVICE_INFO)
+  localStorage.removeItem(STORAGE_KEYS.PROJECT_DATA)
+  localStorage.removeItem(STORAGE_KEYS.DEVICE_UID)
+}
 
 // 格式化十六进制显示
 const formatHex = (value) => {
@@ -433,13 +514,11 @@ const refreshDeviceInfo = async () => {
 // 解析设备信息
 const parseDeviceInfo = (param) => {
   if (!param || param.length < 11) {
-    console.warn('设备信息数据不完整')
     return null
   }
   
   // 检查响应是否成功
   if (param[0] !== 0x28 || param[1] !== 0x35) {
-    console.warn('设备信息获取失败')
     return null
   }
   
@@ -447,7 +526,7 @@ const parseDeviceInfo = (param) => {
   const pid = (param[6] << 8) | param[5]  // PID_H + PID_L
   const chipInfo = parseChipInfo(param[8]) // CHIP_H
   
-  return {
+  const info = {
     vid: vid,
     pid: pid,
     deviceType: parseDeviceType(param[5]), // PID_L 的 Bit7
@@ -457,8 +536,22 @@ const parseDeviceInfo = (param) => {
     softwareVersion: param[10] !== undefined && param[10] !== null ? `V${param[10]}` : 'N/A',
     rawData: Array.from(param).map(b => '0x' + b.toString(16).padStart(2, '0')).join(' ')
   }
+  
+  // 保存到本地存储
+  saveDeviceInfoToStorage(info)
+  
+  return info
 }
 
+// 初始化加载本地存储的设备信息
+const loadDeviceInfoFromStorage = () => {
+  const storedInfo = getDeviceInfoFromStorage()
+  if (storedInfo) {
+    deviceInfo.value = storedInfo
+    return true
+  }
+  return false
+}
 
 const previousStep = () => {
   if (currentStep.value > 1) {
@@ -467,6 +560,8 @@ const previousStep = () => {
 }
 
 onMounted(() => {
+  // 尝试从本地存储加载设备信息
+  loadDeviceInfoFromStorage()
   getProject();
 });
 
@@ -483,7 +578,7 @@ const retryFlashing = () => {
   startFlashing()
 }
 
-const getFirmwareDialog = async()=>{
+const getFirmwareDialog = async() => {
   useUserstore.showFirmwareDialog = true;
 }
 
@@ -492,7 +587,7 @@ const setinitbootloader = async () => {
       filters: [{ vendorId: 0x1234, productId: 0x5678 }]
     })
     if (devices[0]) {
-      localStorage.setItem('bootloader',1);
+      localStorage.setItem('bootloader', 1);
       useUserstore.showFirmwareDialog = true
       initbootloader.value = false;
       await new Promise(resolve => setTimeout(resolve, 500));
@@ -513,7 +608,7 @@ const setBootloader = async () => {
   stemter.value = false;
   
   let index = ref(1);
-  const init =  localStorage.getItem('bootloader');
+  const init = localStorage.getItem('bootloader');
   
   if(init == 1){
     while(index.value < 100){
@@ -555,6 +650,7 @@ watch(useUserstore.showFirmwareDialog, (newVal) => {
     handleDialogClose()
   }
 })
+
 // 处理固件文件选择
 const handleFirmwareFileChange = (file) => {
   selectedFirmware.value = file.raw
@@ -568,17 +664,31 @@ const handleFirmwareFileChange = (file) => {
     try {
       // 文件读取完成后的处理
       const firmwareData = new Uint8Array(e.target.result)
-      if (!useUserstore.Project || useUserstore.Project.length < 10) {
+      
+      // 优先从store获取Project数据，如果没有则从本地存储获取
+      let deviceBytes = null
+      if (useUserstore.Project && useUserstore.Project.length >= 10) {
+        deviceBytes = useUserstore.Project.slice(3, 11)
+      } else {
+        const storedProject = getProjectFromStorage()
+        if (storedProject && storedProject.length >= 10) {
+          deviceBytes = storedProject.slice(3, 11)
+        }
+      }
+      
+      if (!deviceBytes) {
         ElMessage.error('请先连接设备并获取设备信息')
         return
       }
-      const deviceBytes = useUserstore.Project.slice(3, 11)
+      
       const deviceTest = Array.from(deviceBytes).map(b => b.toString(16).padStart(2, '0')).join(' ')
-
-      const deviceHex  = Array.from(firmwareData.slice(24, 32)).map(b => b.toString(16).padStart(2, '0')).join(' ');
+      const deviceHex = Array.from(firmwareData.slice(24, 32)).map(b => b.toString(16).padStart(2, '0')).join(' ');
+      
       if (deviceHex !== deviceTest) {
         ElMessage.error('固件文件与当前设备不兼容')
         addLog(`固件验证失败: 设备标识不匹配`)
+        addLog(`期望: ${deviceTest}`)
+        addLog(`实际: ${deviceHex}`)
         firmwareValidated.value = false
         return
       }
@@ -591,8 +701,8 @@ const handleFirmwareFileChange = (file) => {
         firmwareValidated.value = false
       }
     } catch (error) {
-      ElMessage.error('文件读取失败: ' + error.message)
-      console.error('文件读取错误:', error)
+      // ElMessage.error('文件读取失败: ' + error.message)
+      // console.error('文件读取错误:', error)
     }
   }
   
@@ -609,20 +719,17 @@ const getProject = async () => {
     await waitForResponse();
     let param = await waitForResponse();
     useUserstore.Project = param
+    
+    // 保存Project数据到本地存储
     if (param && param.length >= 11) {
+      saveProjectToStorage(param)
       deviceInfo.value = parseDeviceInfo(param)
-      
-      if (deviceInfo.value) {
-        ElMessage.success('设备信息获取成功')
-      } else {
-        ElMessage.warning('设备信息解析失败')
-      }
     } else {
       ElMessage.error('获取设备信息失败：响应数据不完整')
     }
   } catch (error) {
-    console.error("获取设备信息失败:", error)
-    ElMessage.error('获取设备信息失败')
+    // console.error("获取设备信息失败:", error)
+    // ElMessage.error('获取设备信息失败')
   }
 }
 
@@ -733,6 +840,9 @@ const flashFirmware = async (firmwareData) => {
   const deviceUid = uidResponse.slice(0, 8)
   const firmwareUid = firmwareData.slice(8, 16)
   
+  // 保存设备UID到本地存储
+  saveDeviceUidToStorage(deviceUid)
+  
   addLog(`设备UID: ${arrayToHexString(deviceUid)}`)
   addLog(`固件UID: ${arrayToHexString(firmwareUid)}`)
   
@@ -785,14 +895,19 @@ const flashFirmware = async (firmwareData) => {
   currentStep.value = 4
   flashStatus.value = 'success'
   ElMessage.success('固件刷写成功')
+  clearDeviceStorage();
   setTimeout(() => {
     useUserstore.showFirmwareDialog = false
     flashingInProgress.value = false
   }, 5000)
   // useUserstore.hidDevice = undefined;
   useUserstore.isConnecting = true;
+  setTimeout(() => {
+    window.location.reload()
+  }, 2000)
   // await connectDevice();
 }
+
 
 // 带重试的HID报告发送
 const sendHidReportWithRetry = async (data, retries = 200) => {
@@ -836,7 +951,7 @@ const connectDevice = async () => {
     isConnected.value = true;
     deviceStatus.value = "正在请求设备..."
     const devices = await navigator.hid.requestDevice({
-      filters: [{ usagePage: 0xff60, usage: 0x61 },{ usagePage: 0xda10, usage: 0x18 }]
+      filters: [{ usagePage: 0xff60, usage: 0x61 },{ usagePage: 0xda10, usage: 0x18 },{ usagePage: 0x1234, usage: 0x5678 }]
     })
     if (devices.length === 0) {
       deviceStatus.value = "未选择任何设备"
@@ -874,7 +989,7 @@ const connectDevice = async () => {
         throw new Error("键盘配置数据获取失败");
     }
   } catch (error) {
-    console.error("键盘连接失败：", error);
+    // console.error("键盘连接失败：", error);
     ElMessage.error(`连接失败: ${error.message || "未知错误"}`);
   } finally {
     isConnected.value = false;
@@ -911,11 +1026,12 @@ const sendSpecificCommand = async () => {
       useUserstore.maxtier = response[1];
     }
   } catch (error) {
-    console.error("发送特定命令失败:", error);
+    // console.error("发送特定命令失败:", error);
   }
 };
 
 const disconnectDevice = async () => {
+  // 断开连接时不清除存储，保留设备信息供下次使用
   useUserstore.reset();
   isConnected.value = false;
   ElMessage.info('设备已断开')
@@ -956,7 +1072,7 @@ const fetchConfig = async () => {
         const lp = (properties[0] >> 2) & 0x03;
         const pb = properties[0] & 0x03;
         if (lc > 8 || lp > 4 || pb > 4) {
-          console.warn("检测到非标准属性，尝试使用默认值修正");
+          // console.warn("检测到非标准属性，尝试使用默认值修正");
           properties[0] = 0x03;
         }
         const payloadArray = Array.from(payload);
@@ -965,12 +1081,9 @@ const fetchConfig = async () => {
         deviceStatus.value = "连接成功"
       } catch (e) {
         configData.value = { error: "解析JSON失败", raw: Array.from(payload) }
-        ElMessage.warning("配置获取成功但解析失败")
       }
     }
   } catch (error) {
-    console.error("获取配置失败:", error)
-    ElMessage.error(`获取配置失败: ${error.message}`)
     deviceStatus.value = `获取配置失败: ${error.message}`
   }
 }

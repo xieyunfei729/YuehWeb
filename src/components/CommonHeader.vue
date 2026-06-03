@@ -2,7 +2,7 @@
     <div class="header">
         <div class="l-content">
             <div class="log">
-                <img src="@/assets/大模型.png" alt="">
+                <img src="@/assets/logo.jpg" alt="">
                 <h2>磁轴键盘</h2>
             </div>
         </div>
@@ -11,7 +11,7 @@
                 <el-tag class="nav-tag" @click="navigate('home')">{{ '改键' }}</el-tag>
                 <el-tag class="nav-tag" @click="navigate('macro')">{{ '宏定义' }}</el-tag>
                 <el-tag class="nav-tag" @click="navigate('lamp')">{{ '灯光' }}</el-tag>
-                <el-tag class="nav-tag" @click="navigate('magnetism')" v-if="showMagnetismTab" >{{ '磁轴' }}</el-tag>
+                <el-tag class="nav-tag" @click="navigate('magnetism')" v-if="!showMagnetismTab" >{{ '磁轴' }}</el-tag>
                 <!-- <el-tag class="nav-tag" @click="navigate('Text')">{{ '测试' }}</el-tag> -->
                 <el-tag class="nav-tag" @click="navigate('seting')">{{ '设置' }}</el-tag>
             </div>
@@ -46,8 +46,6 @@ const router = useRouter();
 const isChecking = ref(false)
 
 const showMagnetismTab = computed(() => {
-    console.log( useUserstore.windows.includes(0x37));
-    
     if (!useUserstore.windows || useUserstore.windows.length === 0) {
         return false;
     }
@@ -98,6 +96,7 @@ onMounted(async () => {
     height: 15vh;
 }
 .l-content{
+  margin-bottom: 2vh;
     margin-left: 2vw;
     .log{
         display: flex;
@@ -105,10 +104,12 @@ onMounted(async () => {
         img{
             margin-top: 1vh;
             height: 5vh;
-            width: 5vh;
+         //   width: 5vh;
+            
         }
         h2{
             margin-left: 1vh;
+            margin-bottom: -1vh;
             color: #fff;
             font-size: 30px;
             font-weight: bolder;

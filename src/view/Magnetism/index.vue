@@ -820,6 +820,10 @@ const selectingRsKeyIndex = ref(null);
 const selectedRsKey = ref(null);
 const countrs = ref([]);
 
+const isFetchingAxes = ref(false);
+let lastFetchTime = 0;
+const FETCH_COOLDOWN = 3000;
+
 const tabs = [
   { id: 'switch', label: '轴体' },
   { id: 'calibration', label: '按键校准' },
@@ -859,11 +863,13 @@ watch(() => useUserstore.keyboard, (newVal) => {
   if (newVal) {
     generateKeyboardLayout();  
     generateDisplayKeyboardLayout();
-    if (useUserstore.k_layoutData && useUserstore.k_layoutData.length > 0) {
-      updateKeyValues();
-    } else {
-      fetchKeymapData();
-    }
+    fetchKeymapData();
+  }
+});
+
+watch(() => useUserstore.hidDevice?.opened, (isOpened) => {
+  if (isOpened && activeTab.value === 'switch') {
+    fetchSupportedAxes(true);
   }
 });
 
@@ -875,19 +881,56 @@ onMounted(async () => {
   if (useUserstore.keyboard) {
     generateKeyboardLayout();  
     generateDisplayKeyboardLayout();
-    await fetchSupportedAxes();
-    fetchAdParams();
-    if (useUserstore.k_layoutData && useUserstore.k_layoutData.length > 0) {
-      updateKeyValues();
-
-    } else {
-      fetchKeymapData();
+    let retryCount = 0;
+    const maxRetries = 3;
+    await fetchKeymapData();
+    await fetchAllEncoderData();
+    while (retryCount < maxRetries) {
+      await fetchSupportedAxes(true);
+      if (axisTypes.value.length > 0) {
+        break;
+      }
+      retryCount++;
+      await new Promise(resolve => setTimeout(resolve, 1000));
     }
+    await fetchAdParams();
   }
 });
 
-watch(tier, () => {
-  updateKeyValues();
+watch(tier, async () => {
+  const k_layoutData = useUserstore.k_layoutData;
+  if (k_layoutData && k_layoutData.length > 0) {
+    const rows = useUserstore.keyboard.k_rc.rows;
+    const cols = useUserstore.keyboard.k_rc.cols;
+    
+    keyboardLayout.value.forEach(row => {
+      row.forEach(key => {
+        if (key.type === 'key' && !key.isCircle) {
+          const rowIndex = key.k_rc[0];
+          const colIndex = key.k_rc[1];
+          const keyIndex = rowIndex * cols + colIndex;
+          const valueOffset = (tier.value * rows * cols * 2) + (keyIndex * 2);
+          
+          if (valueOffset + 1 < k_layoutData.length) {
+            const lowByte = k_layoutData[valueOffset];
+            const highByte = k_layoutData[valueOffset + 1];
+            const keyValue = (lowByte << 8) | highByte;
+            const keyName = getKeycodeName(keyValue);
+            const keyLabel = getKeycodeLabel(keyName);
+            
+            if (!key.values) key.values = [];
+            key.values[tier.value] = keyLabel;
+          }
+        }
+      });
+    });
+  }
+  if (encoderData.value.length > 0 && encoderData.value[tier.value]) {
+    remapCircleKeyValues();
+  } else {
+    await fetchAllEncoderData();
+  }
+  keyboardLayout.value = [...keyboardLayout.value];
 });
 
 const changeinit = () => {
@@ -1005,31 +1048,51 @@ const handleRTModeChange = (newVal) => {
   });
 };
 
-const changeactiveTab = (tab) => {
+const changeactiveTab = async (tab) => {
   activeTab.value = tab;
   deselectAll();
   calibrationStatus.value = {};
   calibrationData.value = {};
   dksStatus.value = {};
   socdStatus.value = {};
-  if(tab === 'switch'){
+  
+  if (tab === 'switch') {
+    await fetchSupportedAxes(true);
+    
     keyboardLayout.value = keyboardLayout.value.map(rowArr => {
       return rowArr.map(k => {
         if (k.type === 'key') {
+          let foundColor = '#444';
+          const axisInfo = useUserstore.getAxisForKey(k.k_rc[0], k.k_rc[1]);
+          if (axisInfo && axisInfo.color) {
+            foundColor = axisInfo.color;
+          } else {
+            const adParam = adParams.value[k.code];
+            if (adParam && adParam.zhouti_color) {
+              foundColor = adParam.zhouti_color;
+            }
+          }
           return {
             ...k,
-            color: k.color
+            color: foundColor
           };
         }
         return k;
       });
     });
   }
+  
   if (tab === 'dks') {
+    if (encoderData.value.length === 0 || !encoderData.value[tier.value]) {
+      await fetchAllEncoderData();
+    } else {
+      remapCircleKeyValues();
+    }
     initDks();
     selectedDksKey.value = null;
     clearAll();
   }
+  
   if (tab === 'socd') {
     initSocd();
   }
@@ -1042,7 +1105,9 @@ const changeactiveTab = (tab) => {
   if (tab === 'rs') {
     initRs();
   }
-}
+  
+  keyboardLayout.value = [...keyboardLayout.value];
+};
 
 // 生成键盘布局
 const generateKeyboardLayout = () => {
@@ -1054,7 +1119,7 @@ const generateKeyboardLayout = () => {
   let absoluteYOffset = 0;
   let circleKeyCounter = 0;
 
-  const circlePairs = [];
+  const circleKeysInfo = [];
   
   keyboardData.k_pcb?.k_layout.forEach((row, rowIndex) => {
     const newRow = [];
@@ -1062,6 +1127,8 @@ const generateKeyboardLayout = () => {
     let currentYOffset = absoluteYOffset;
     let currentWidth = baseKeyWidth;
     let currentHeight = baseKeyHeight;
+
+    const circlesInThisRow = [];
     
     row.forEach((item, colIndex) => {
       if (typeof item === 'object' && item.y !== undefined) {
@@ -1084,10 +1151,19 @@ const generateKeyboardLayout = () => {
         if(isCircle) {
           encoderCount.value++;
           circleKeyCounter++;
-          circlePairs.push({
+
+          circleKeysInfo.push({
             row: k_rcArray[0],
             col: k_rcArray[1],
-            index: circleKeyCounter
+            displayRow: k_rcArray[0] + 100,
+            displayCol: k_rcArray[1],
+            index: circleKeyCounter,
+            originalIndex: colIndex
+          });
+
+          circlesInThisRow.push({
+            col: k_rcArray[1],
+            originalIndex: colIndex
           });
 
           const circleRow = k_rcArray[0] + 100;
@@ -1137,7 +1213,8 @@ const generateKeyboardLayout = () => {
             index: keyIndex++,
             values: [],
             isCircle: false,
-            isBetweenCircles: false
+            isBetweenCircles: false,
+            originalIndex: colIndex
           });
         }
         currentWidth = baseKeyWidth;
@@ -1163,24 +1240,26 @@ const generateKeyboardLayout = () => {
     
     layout.push(newRow);
   });
-  for (let i = 0; i < circlePairs.length; i += 2) {
-    if (i + 1 < circlePairs.length) {
-      const leftCircle = circlePairs[i];
-      const rightCircle = circlePairs[i + 1];
-      
-      layout.forEach(row => {
-        row.forEach(key => {
-          if (!key.isCircle) {
-            if (key.k_rc[0] === leftCircle.row && 
-                key.k_rc[1] > leftCircle.col && 
-                key.k_rc[1] < rightCircle.col) {
-              key.isBetweenCircles = true;
-            }
-          }
-        });
-      });
+  
+  layout.forEach(rowArr => {
+    const circleIndices = [];
+    rowArr.forEach((key, idx) => {
+      if (key.isCircle) {
+        circleIndices.push(idx);
+      }
+    });
+    
+    for (let i = 0; i < circleIndices.length - 1; i++) {
+      const leftCircleIdx = circleIndices[i];
+      const rightCircleIdx = circleIndices[i + 1];
+      for (let j = leftCircleIdx + 1; j < rightCircleIdx; j++) {
+        const key = rowArr[j];
+        if (key && !key.isCircle) {
+          key.isBetweenCircles = true;
+        }
+      }
     }
-  }
+  });
   
   keyboardLayout.value = layout;
 
@@ -1188,9 +1267,9 @@ const generateKeyboardLayout = () => {
     updateKeyValues();
   }
 };
+
 const fetchKeymapData = async () => {
   if (!useUserstore.hidDevice || !useUserstore.hidDevice.opened) {
-    ElMessage.warning('设备未连接，无法获取键盘映射数据');
     return;
   }
   
@@ -1230,7 +1309,7 @@ const fetchKeymapData = async () => {
     updateKeyValues();
     
   } catch (error) {
-    ElMessage.error(`获取键盘映射数据失败: ${error.message}`);
+    // ElMessage.error(`获取键盘映射数据失败: ${error.message}`);
   }
 };
 
@@ -1318,7 +1397,6 @@ const waitForResponse = async () => {
   });
 };
 
-// 更新用户存储中的轴体信息
 const updateUserStoreAxleInfo = () => {
   keyboardLayout.value.forEach(row => {
     row.forEach(key => {
@@ -1338,8 +1416,10 @@ const updateUserStoreAxleInfo = () => {
 
 const mapEncoderDataToCircleKeys = () => {
   if (!encoderData.value || encoderData.value.length === 0) {
+    setDefaultCircleKeyValuesIfNeeded();
     return;
   }
+  
   const circleKeys = [];
   keyboardLayout.value.forEach(row => {
     row.forEach(key => {
@@ -1349,45 +1429,72 @@ const mapEncoderDataToCircleKeys = () => {
     });
   });
   
-  if (tier.value < encoderData.value.length && encoderData.value[tier.value]) {
-    const layerEncoderData = encoderData.value[tier.value];
-    
-    for (let i = 0; i < layerEncoderData.length; i++) {
-      const encoder = layerEncoderData[i];
-      if (encoder) {
-        const leftCircleIndex = i * 2;
-        const rightCircleIndex = i * 2 + 1;
-        
-        if (leftCircleIndex < circleKeys.length) {
-          const leftKey = circleKeys[leftCircleIndex];
-          if (!leftKey.values) leftKey.values = [];
-          leftKey.values[tier.value] = {
-            label: encoder.left.label,
-            direction: '逆时针',
-            directionType: 'left',
-            icon: '↶',
-            value: encoder.left.value,
-            encoderId: i,
-            clockwise: 0
-          };
-        }
-        
-        if (rightCircleIndex < circleKeys.length) {
-          const rightKey = circleKeys[rightCircleIndex];
-          if (!rightKey.values) rightKey.values = [];
-          rightKey.values[tier.value] = {
-            label: encoder.right.label,
-            direction: '顺时针',
-            directionType: 'right',
-            icon: '↷',
-            value: encoder.right.value,
-            encoderId: i,
-            clockwise: 1
-          };
-        }
+  if (circleKeys.length === 0) return;
+  
+  const currentLayerData = encoderData.value[tier.value];
+  if (!currentLayerData || currentLayerData.length === 0) {
+    setDefaultCircleKeyValuesIfNeeded();
+    return;
+  }
+  
+  for (let i = 0; i < currentLayerData.length; i++) {
+    const encoder = currentLayerData[i];
+    if (encoder && encoder.left && encoder.right) {
+      const leftCircleIndex = i * 2;
+      const rightCircleIndex = i * 2 + 1;
+      
+      if (leftCircleIndex < circleKeys.length) {
+        const leftKey = circleKeys[leftCircleIndex];
+        if (!leftKey.values) leftKey.values = [];
+        leftKey.values[tier.value] = {
+          label: encoder.left.label || '无',
+          direction: '逆时针',
+          directionType: 'left',
+          icon: '↶',
+          value: encoder.left.value || 0,
+          encoderId: i,
+          clockwise: 0
+        };
+      }
+      
+      if (rightCircleIndex < circleKeys.length) {
+        const rightKey = circleKeys[rightCircleIndex];
+        if (!rightKey.values) rightKey.values = [];
+        rightKey.values[tier.value] = {
+          label: encoder.right.label || '无',
+          direction: '顺时针',
+          directionType: 'right',
+          icon: '↷',
+          value: encoder.right.value || 0,
+          encoderId: i,
+          clockwise: 1
+        };
       }
     }
   }
+};
+
+// 圆形键默认值
+const setDefaultCircleKeyValuesIfNeeded = () => {
+  keyboardLayout.value.forEach(row => {
+    row.forEach(key => {
+      if (key.type === 'key' && key.isCircle) {
+        if (!key.values) key.values = [];
+        const currentValue = key.values[tier.value];
+        if (!currentValue || (typeof currentValue !== 'object') || currentValue.encoderId === undefined) {
+          key.values[tier.value] = {
+            label: '无',
+            direction: '',
+            directionType: '',
+            icon: '○',
+            value: 0,
+            encoderId: -1,
+            clockwise: 0
+          };
+        }
+      }
+    });
+  });
 };
 
 const updateKeyValues = () => {
@@ -1403,9 +1510,10 @@ const updateKeyValues = () => {
   if (k_layoutData.length < totalKeyBytes) {
     return;
   }
+
   keyboardLayout.value.forEach(row => {
     row.forEach(key => {
-      if (key.type === 'key' && !key.isCircle) {
+      if (key.type === 'key') {
         const rowIndex = key.k_rc[0];
         const colIndex = key.k_rc[1];
         const keyIndex = rowIndex * cols + colIndex;
@@ -1420,31 +1528,97 @@ const updateKeyValues = () => {
           const keyLabel = getKeycodeLabel(keyName);
           
           if (!key.values) key.values = [];
-          key.values[tier.value] = keyLabel;
+          
+          // 关键修改：检查是否是圆形键且已有 encoder 数据结构
+          const isCircleKey = key.isCircle;
+          const currentValue = key.values[tier.value];
+          const isEncoderData = currentValue && 
+                                typeof currentValue === 'object' && 
+                                currentValue.encoderId !== undefined;
+          
+          if (!isCircleKey || !isEncoderData) {
+            key.values[tier.value] = keyLabel;
+          }
         }
       }
     });
   });
-  if (!isFetchingEncoder.value) {
-    fetchAllEncoderData();
+
+  fetchAllEncoderData();
+};
+
+//用于重新映射圆形键值的函数
+const remapCircleKeyValues = () => {
+  if (!encoderData.value || encoderData.value.length === 0) {
+    return;
+  }
+  
+  const circleKeys = [];
+  keyboardLayout.value.forEach(row => {
+    row.forEach(key => {
+      if (key.type === 'key' && key.isCircle) {
+        circleKeys.push(key);
+      }
+    });
+  });
+  
+  if (circleKeys.length === 0) return;
+  
+  const currentLayerData = encoderData.value[tier.value];
+  if (!currentLayerData || currentLayerData.length === 0) return;
+  
+  for (let i = 0; i < currentLayerData.length; i++) {
+    const encoder = currentLayerData[i];
+    if (encoder && encoder.left && encoder.right) {
+      const leftCircleIndex = i * 2;
+      const rightCircleIndex = i * 2 + 1;
+      
+      if (leftCircleIndex < circleKeys.length) {
+        const leftKey = circleKeys[leftCircleIndex];
+        if (!leftKey.values) leftKey.values = [];
+        leftKey.values[tier.value] = {
+          label: encoder.left.label || '无',
+          direction: '逆时针',
+          directionType: 'left',
+          icon: '↶',
+          value: encoder.left.value || 0,
+          encoderId: i,
+          clockwise: 0
+        };
+      }
+      
+      if (rightCircleIndex < circleKeys.length) {
+        const rightKey = circleKeys[rightCircleIndex];
+        if (!rightKey.values) rightKey.values = [];
+        rightKey.values[tier.value] = {
+          label: encoder.right.label || '无',
+          direction: '顺时针',
+          directionType: 'right',
+          icon: '↷',
+          value: encoder.right.value || 0,
+          encoderId: i,
+          clockwise: 1
+        };
+      }
+    }
   }
 };
 
-
-
 const fetchAllEncoderData = async () => {
   if (isFetchingEncoder.value) {
-    console.log('已经在获取旋钮数据中，跳过');
+    return;
+  }
+  
+  if (!useUserstore.hidDevice || !useUserstore.hidDevice.opened) {
+    setDefaultCircleKeyValuesIfNeeded();
     return;
   }
   
   isFetchingEncoder.value = true;
-  encoderData.value = [];
+  const newEncoderData = [];
   
   for (let layer = 0; layer < maxtier.value; layer++) {
-    for (let encoderId = 0; encoderId < encoderCount.value/2; encoderId++) {
-      console.log(`获取旋钮数据 [层${layer},旋钮${encoderId}]:`);
-      
+    for (let encoderId = 0; encoderId < encoderCount.value / 2; encoderId++) {
       const command = new Uint8Array(32);
       command.fill(0);
       command[0] = 0xFE;
@@ -1455,6 +1629,7 @@ const fetchAllEncoderData = async () => {
       try {
         await useUserstore.hidDevice.sendReport(0x0, command);
         let response = await waitForDeviceResponse(2000);
+        
         if (response && response[0] === 0xAA && response[1] === 0x55) {
           response = await waitForDeviceResponse(2000);
         }
@@ -1468,11 +1643,11 @@ const fetchAllEncoderData = async () => {
           const leftValue = (leftHigh << 8) | leftLow;
           const rightValue = (rightHigh << 8) | rightLow;
           
-          if (!encoderData.value[layer]) {
-            encoderData.value[layer] = [];
+          if (!newEncoderData[layer]) {
+            newEncoderData[layer] = [];
           }
           
-          encoderData.value[layer][encoderId] = {
+          newEncoderData[layer][encoderId] = {
             left: {
               high: leftHigh,
               low: leftLow,
@@ -1486,23 +1661,35 @@ const fetchAllEncoderData = async () => {
               label: getKeycodeDisplayValue(rightValue)
             }
           };
-          
-          console.log(`旋钮数据 [层${layer},旋钮${encoderId}]:`, {
-            left: `0x${leftValue.toString(16)} (${encoderData.value[layer][encoderId].left.label})`,
-            right: `0x${rightValue.toString(16)} (${encoderData.value[layer][encoderId].right.label})`
-          });
+        } else {
+          if (!newEncoderData[layer]) {
+            newEncoderData[layer] = [];
+          }
+          newEncoderData[layer][encoderId] = {
+            left: { label: '无', value: 0 },
+            right: { label: '无', value: 0 }
+          };
         }
       } catch (error) {
-        console.error(`获取旋钮数据失败 [层${layer},旋钮${encoderId}]:`, error);
+        if (!newEncoderData[layer]) {
+          newEncoderData[layer] = [];
+        }
+        newEncoderData[layer][encoderId] = {
+          left: { label: '无', value: 0 },
+          right: { label: '无', value: 0 }
+        };
       }
       await new Promise(resolve => setTimeout(resolve, 50));
     }
   }
   
-  mapEncoderDataToCircleKeys();
+  encoderData.value = newEncoderData;
+
+  remapCircleKeyValues();
+  keyboardLayout.value = [...keyboardLayout.value];
+  
   isFetchingEncoder.value = false;
 };
-
 
 
 const waitForDeviceResponse = (timeout) => {
@@ -1523,6 +1710,9 @@ const waitForDeviceResponse = (timeout) => {
 
 // 选择WASD按键
 const selectWASD = async() => {
+  if (axisTypes.value.length === 0) {
+    await fetchSupportedAxes(true);
+  }
   changenumber.value = true;
   deselectAll();
   const WASD_KEYCODES = {
@@ -1535,7 +1725,7 @@ const selectWASD = async() => {
   
   keyboardLayout.value.forEach(row => {
     row.forEach(key => {
-      if (key.type === 'key' && key.values && key.values[tier.value]) {
+      if (key.type === 'key' && !key.isCircle && !key.isBetweenCircles && key.values && key.values[tier.value]) {
         const keyValue = key.values[tier.value];
         if(keyValue === 'D' || keyValue === 0x07) {
           enableRT.value = adParams.value[key.code]?.rtmode === 1;
@@ -1576,7 +1766,7 @@ const selectAll = async() => {
   deadZoneBottom.value = 0;
   keyboardLayout.value.forEach(row => {
     row.forEach(key => {
-      if (key.type === 'key') {
+      if (key.type === 'key' && !key.isCircle && !key.isBetweenCircles) {
         key.selected = true;
       }
     });
@@ -1776,9 +1966,7 @@ const saveChanges = async () => {
       ElMessage.success('性能参数保存成功');
 
     } catch (error) {
-      console.log(error);
-      
-      ElMessage.error(`保存性能参数失败: ${error.message}`);
+      // ElMessage.error(`保存性能参数失败: ${error.message}`);
     }
   }
 };
@@ -2281,30 +2469,131 @@ const handleDragStart = (e, key) => {
     return;
   }
   
-  if (activeTab.value === 'dks') {
-    const keyData = JSON.stringify({
+  // 判断是主键盘还是副键盘（通过是否有 values 属性判断）
+  const isMainKeyboard = key.values !== undefined;
+  
+  let keyData;
+  
+  if (activeTab.value === 'tgl') {
+    // TGL 需要 rawValue，需要从不同来源获取
+    let rawValue, displayValue, k_rc;
+    
+    if (isMainKeyboard) {
+      // 主键盘：需要从 key.values 获取键值，然后查找对应的 rawValue
+      const keyLabel = key.values[tier.value];
+      k_rc = key.k_rc;
+      
+      // 从 displayKeyboardLayout 中查找对应的 rawValue
+      let foundRawValue = 0;
+      for (const row of displayKeyboardLayout.value) {
+        for (const displayKey of row) {
+          if (displayKey.type === 'key' && displayKey.value === keyLabel) {
+            foundRawValue = displayKey.rawValue;
+            break;
+          }
+        }
+        if (foundRawValue) break;
+      }
+      rawValue = foundRawValue;
+      displayValue = keyLabel;
+    } else {
+      // 副键盘：直接使用已有属性
+      rawValue = key.rawValue;
+      displayValue = key.value;
+      k_rc = key.k_rc;
+    }
+    
+    keyData = JSON.stringify({
+      value: displayValue,
+      rawValue: rawValue,
+      k_rc: k_rc,
+      source: isMainKeyboard ? 'main-keyboard' : 'display-keyboard'
+    });
+  } 
+  else if (activeTab.value === 'mt') {
+    // MT 同样需要 rawValue
+    let rawValue, displayValue, k_rc;
+    
+    if (isMainKeyboard) {
+      const keyLabel = key.values[tier.value];
+      k_rc = key.k_rc;
+      
+      let foundRawValue = 0;
+      for (const row of displayKeyboardLayout.value) {
+        for (const displayKey of row) {
+          if (displayKey.type === 'key' && displayKey.value === keyLabel) {
+            foundRawValue = displayKey.rawValue;
+            break;
+          }
+        }
+        if (foundRawValue) break;
+      }
+      rawValue = foundRawValue;
+      displayValue = keyLabel;
+    } else {
+      rawValue = key.rawValue;
+      displayValue = key.value;
+      k_rc = key.k_rc;
+    }
+    
+    keyData = JSON.stringify({
+      value: displayValue,
+      rawValue: rawValue,
+      k_rc: k_rc,
+      source: isMainKeyboard ? 'main-keyboard' : 'display-keyboard'
+    });
+  }
+  else if (activeTab.value === 'rs') {
+    // RS 同样需要 rawValue
+    let rawValue, displayValue, k_rc;
+    
+    if (isMainKeyboard) {
+      const keyLabel = key.values[tier.value];
+      k_rc = key.k_rc;
+      
+      let foundRawValue = 0;
+      for (const row of displayKeyboardLayout.value) {
+        for (const displayKey of row) {
+          if (displayKey.type === 'key' && displayKey.value === keyLabel) {
+            foundRawValue = displayKey.rawValue;
+            break;
+          }
+        }
+        if (foundRawValue) break;
+      }
+      rawValue = foundRawValue;
+      displayValue = keyLabel;
+    } else {
+      rawValue = key.rawValue;
+      displayValue = key.value;
+      k_rc = key.k_rc;
+    }
+    
+    keyData = JSON.stringify({
+      value: displayValue,
+      rawValue: rawValue,
+      k_rc: k_rc,
+      source: isMainKeyboard ? 'main-keyboard' : 'display-keyboard'
+    });
+  }
+  else if (activeTab.value === 'dks') {
+    keyData = JSON.stringify({
       value: key.value,
       k_rc: key.k_rc,
       source: 'display-keyboard'
     });
-    e.dataTransfer.setData('application/json', keyData);
-    e.target.style.opacity = '0.5';
-  } else if (activeTab.value === 'socd') {
-    const keyData = JSON.stringify({
+  }
+  else if (activeTab.value === 'socd') {
+    keyData = JSON.stringify({
       value: key.values[tier.value],
       k_rc: key.k_rc,
       source: 'main-keyboard'
     });
+  }
+  
+  if (keyData) {
     e.dataTransfer.setData('application/json', keyData);
-    e.target.style.opacity = '0.5';
-  } else if (activeTab.value === 'socd' || activeTab.value === 'mt' || activeTab.value === 'tgl' || activeTab.value === 'rs') {
-    const keyData = JSON.stringify({
-      value: key.values ? key.values[tier.value] : key.value,
-      k_rc: key.k_rc,
-      rawValue: key.rawValue,
-      source: activeTab.value === 'socd' ? 'main-keyboard' : 'display-keyboard'
-    });
-    e.dataTransfer.setData('application/json', keyData);
+    e.dataTransfer.effectAllowed = 'copy';
     e.target.style.opacity = '0.5';
   }
 };
@@ -3962,19 +4251,32 @@ const isSocdKeyHighlighted = (key) => {
 // RS拖拽放置处理
 const onRsDrop = (e, index) => {
   e.preventDefault();
+  e.stopPropagation();
   if (activeTab.value !== 'rs') return;
-  
   try {
     const keyData = JSON.parse(e.dataTransfer.getData('application/json'));
-    if (keyData.source === 'display-keyboard') {
-      const otherIndex = index === 0 ? 1 : 0;
-      if (rsKeys.value[otherIndex] && 
-          rsKeys.value[otherIndex].k_rc.join(',') === keyData.k_rc.join(',')) {
-        ElMessage.warning('不能选择相同的键作为RS对');
-        return;
+    const otherIndex = index === 0 ? 1 : 0;
+    if (rsKeys.value[otherIndex] && 
+        rsKeys.value[otherIndex].k_rc && 
+        rsKeys.value[otherIndex].k_rc.join(',') === keyData.k_rc.join(',')) {
+      ElMessage.warning('不能选择相同的键作为RS对');
+      return;
+    }
+    
+    let displayValue = keyData.value;
+    let rawValue = keyData.rawValue;
+
+    if (keyData.source === 'main-keyboard') {
+      for (const row of displayKeyboardLayout.value) {
+        for (const displayKey of row) {
+          if (displayKey.type === 'key' && displayKey.value === keyData.value) {
+            rawValue = displayKey.rawValue;
+            break;
+          }
+        }
+        if (rawValue) break;
       }
-      let displayValue = keyData.value;
-      let rawValue = keyData.rawValue;
+
       for (const row of keyboardLayout.value) {
         for (const key of row) {
           if (key.type === 'key' && !key.isCircle &&
@@ -3985,18 +4287,18 @@ const onRsDrop = (e, index) => {
           }
         }
       }
-      
+    }
+    
       rsKeys.value[index] = {
         value: displayValue,
-        rawValue: rawValue,
+        rawValue: rawValue || 0,
         k_rc: keyData.k_rc,
         row: keyData.k_rc[0],
         col: keyData.k_rc[1]
       };
       e.target.classList.remove('drag-over');
-    }
   } catch (error) {
-    console.error('拖拽数据处理错误:', error);
+    ElMessage.error('拖拽失败，请重试');
   }
 };
 
@@ -4303,12 +4605,29 @@ const handleRsKeyClick = (key) => {
 };
 
 // 查询键盘支持的轴体类型
-const fetchSupportedAxes = async () => {
+const fetchSupportedAxes = async (forceRefresh = false) => {
+  const now = Date.now();
+  if (!forceRefresh && axisTypes.value.length > 0 && (now - lastFetchTime) < FETCH_COOLDOWN) {
+    return;
+  }
+
+  if (isFetchingAxes.value) {
+    return new Promise((resolve) => {
+      const checkInterval = setInterval(() => {
+        if (!isFetchingAxes.value) {
+          clearInterval(checkInterval);
+          resolve();
+        }
+      }, 100);
+    });
+  }
+  
   if (!useUserstore.hidDevice || !useUserstore.hidDevice.opened) {
-    console.log('设备未连接，轴体列表为空');
     axisTypes.value = [];
     return;
   }
+  
+  isFetchingAxes.value = true;
   
   try {
     const command = new Uint8Array(32);
@@ -4318,7 +4637,7 @@ const fetchSupportedAxes = async () => {
     
     await useUserstore.hidDevice.sendReport(0x0, command);
     let response = await waitForResponse(2000);
-    let tryCount = 10;
+    let tryCount = 5;
     while (tryCount > 0 && !(response && response[0] === 0xAA && response[1] === 0x55)) {
       response = await waitForResponse(2000);
       tryCount--;
@@ -4326,6 +4645,8 @@ const fetchSupportedAxes = async () => {
     
     if (tryCount === 0) {
       axisTypes.value = [];
+      lastFetchTime = Date.now();
+      isFetchingAxes.value = false;
       return;
     }
   
@@ -4363,13 +4684,18 @@ const fetchSupportedAxes = async () => {
           }
         }
         axisTypes.value = sortAxisTypes(supportedAxes);
+        lastFetchTime = Date.now();
+        isFetchingAxes.value = false;
         return;
       }
     }
     axisTypes.value = [];
+    lastFetchTime = Date.now();
   } catch (error) {
-    console.error('查询轴体类型失败:', error);
+    //console.error('查询轴体类型失败:', error);
     axisTypes.value = [];
+  } finally {
+    isFetchingAxes.value = false;
   }
 };
 
@@ -5337,7 +5663,7 @@ const sortAxisTypes = (axes) => {
   }
 }
 .selection_text{
-  font-size: 10px;
+  font-size: 14px;
 }
 
 .connector {

@@ -362,34 +362,31 @@ watch(() => useUserstore.keyboard, (newVal) => {
   if (newVal) {
     generateKeyboardLayout();  
     generateDisplayKeyboardLayout();
-    if (useUserstore.k_layoutData && useUserstore.k_layoutData.length > 0) {
-      updateKeyValues();
-    } else {
+    fetchKeymapData();
+  }
+});
+
+watch(() => useUserstore.hidDevice, (newDevice, oldDevice) => {
+  if (newDevice && newDevice.opened) {
+    if (useUserstore.keyboard) {
+      generateKeyboardLayout();
+      generateDisplayKeyboardLayout();
       fetchKeymapData();
     }
   }
 });
 
-onMounted(() => {
+onMounted(async () => {
   if (useUserstore.keyboard) {
     generateKeyboardLayout();  
     generateDisplayKeyboardLayout();
-    if (useUserstore.k_layoutData && useUserstore.k_layoutData.length > 0) {
-      updateKeyValues();
-      setTimeout(() => {
-        mapEncoderDataToCircleKeys();
-      }, 500);
-    } else {
-      fetchKeymapData();
-    }
+    await fetchKeymapData();
   }
 });
 
 watch(tier, () => {
+  resetCircleKeysData();
   updateKeyValues();
-  setTimeout(() => {
-    mapEncoderDataToCircleKeys();
-  }, 100);
 });
 
 const generateKeyboardLayout = () => {
@@ -488,7 +485,6 @@ const generateKeyboardLayout = () => {
 
 const fetchKeymapData = async () => {
   if (!useUserstore.hidDevice || !useUserstore.hidDevice.opened) {
-    ElMessage.warning('设备未连接，无法获取键盘映射数据');
     return;
   }
   
@@ -546,15 +542,6 @@ const updateKeyValues = () => {
     return;
   }
 
-  const circleKeys = [];
-  keyboardLayout.value.forEach(row => {
-    row.forEach(key => {
-      if (key.type === 'key' && key.isCircle) {
-        circleKeys.push(key);
-      }
-    });
-  });
-  
   keyboardLayout.value.forEach(row => {
     row.forEach(key => {
       if (key.type === 'key') {
@@ -572,7 +559,9 @@ const updateKeyValues = () => {
           const keyLabel = getKeycodeLabel(keyName);
           
           if (!key.values) key.values = [];
-          if (!key.isCircle || !key.values[tier.value]) {
+          const currentValue = key.values[tier.value];
+          const isEncoderData = currentValue && typeof currentValue === 'object' && currentValue.encoderId !== undefined;
+          if (!isEncoderData) {
             key.values[tier.value] = keyLabel;
           }
         }
@@ -581,9 +570,6 @@ const updateKeyValues = () => {
   });
   
   fetchAllEncoderData();
-  setTimeout(() => {
-    mapEncoderDataToCircleKeys();
-  }, 500);
 };
 
 // 将旋钮数据映射到圆形键
@@ -591,6 +577,7 @@ const mapEncoderDataToCircleKeys = () => {
   if (!encoderData.value || encoderData.value.length === 0) {
     return;
   }
+  
   const circleKeys = [];
   keyboardLayout.value.forEach(row => {
     row.forEach(key => {
@@ -599,6 +586,7 @@ const mapEncoderDataToCircleKeys = () => {
       }
     });
   });
+  
   if (tier.value < encoderData.value.length && encoderData.value[tier.value]) {
     const layerEncoderData = encoderData.value[tier.value];
     for (let i = 0; i < layerEncoderData.length; i++) {
@@ -618,7 +606,6 @@ const mapEncoderDataToCircleKeys = () => {
             encoderId: i,
             clockwise: 0
           };
-          console.log(`映射左旋(逆时针): 圆形键[${leftKey.k_rc}] = ${encoder.left.label}`);
         }
         if (rightCircleIndex < circleKeys.length) {
           const rightKey = circleKeys[rightCircleIndex];
@@ -632,7 +619,6 @@ const mapEncoderDataToCircleKeys = () => {
             encoderId: i,
             clockwise: 1
           };
-          console.log(`映射右旋(顺时针): 圆形键[${rightKey.k_rc}] = ${encoder.right.label}`);
         }
       }
     }
@@ -643,8 +629,6 @@ const fetchAllEncoderData = async () => {
   encoderData.value = [];
   for (let layer = 0; layer < maxtier.value; layer++) {
     for (let encoderId = 0; encoderId < encoderCount.value/2; encoderId++) {
-      console.log(`获取旋钮数据 [层${layer},旋钮${encoderId}]:`);
-      
       const command = new Uint8Array(32);
       command.fill(0);
       command[0] = 0xFE;
@@ -683,12 +667,32 @@ const fetchAllEncoderData = async () => {
         };
         
       } catch (error) {
-        console.error(`获取旋钮数据失败 [层${layer},旋钮${encoderId}]:`, error);
       }
     }
   }
-  console.log(encoderData.value);
   mapEncoderDataToCircleKeys();
+};
+
+const resetCircleKeysData = () => {
+  const circleKeys = [];
+  keyboardLayout.value.forEach(row => {
+    row.forEach(key => {
+      if (key.type === 'key' && key.isCircle) {
+        circleKeys.push(key);
+      }
+    });
+  });
+  
+  circleKeys.forEach(key => {
+    if (key.values && key.values[tier.value]) {
+      const currentValue = key.values[tier.value];
+      if (currentValue && typeof currentValue === 'object' && currentValue.encoderId !== undefined) {
+        return;
+      } else {
+        key.values[tier.value] = null;
+      }
+    }
+  });
 };
 
 const waitForDeviceResponse = (timeout) => {

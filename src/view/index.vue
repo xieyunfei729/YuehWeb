@@ -1,5 +1,5 @@
 <template>
-    <el-dialog v-model="useUserstore.init">
+    <el-dialog v-model="useUserstore.init" v-if="!isBootloaderModeNow">
         <el-card class="setting-card">
         <template #header>
           <div class="card-header">
@@ -30,6 +30,7 @@
         <el-container>
             <el-header style="padding: 0px 0px;"><common-header /></el-header>
             <el-main class="main"><router-view></router-view></el-main>
+            <el-header style="padding: 0px 0px; margin-top: -23px;"><common-foot /></el-header>
         </el-container>
     </div>
 
@@ -56,13 +57,14 @@
       </el-card>
     </el-dialog>
 
-    <!-- 设备断开连接对话框 -->
+    <!-- 设备断开连接对话框 - 只在非bootloader模式下显示 -->
     <el-dialog 
       v-model="noDeviceDialogVisible" 
       :close-on-click-modal="false" 
       :show-close="false"
       width="80%"
       custom-class="device-dialog"
+      v-if="!isBootloaderModeNow"
     >
       <div class="dialog-container">
         <div class="dialog-header">
@@ -116,12 +118,31 @@
             <p>确保您的键盘已通过USB连接，并且驱动程序已正确安装或是将浏览器的版本升至最新版。</p>
             <p>如果遇到问题，请联系开发人员</p>
           </div>
+
+
         </div>
       </div>
+      <div class="foot">
+        <a href="http://beian.miit.gov.cn">粤ICP备2025466862号-1</a>
+      </div>
     </el-dialog>
+    <el-dialog v-model="showPermissionGuide" title="首次使用说明" width="500px">
+    <div style="text-align: center; padding: 20px;">
+      <el-icon :size="60" color="#409EFF"><InfoFilled /></el-icon>
+      <h3>需要设备授权</h3>
+      <p>首次使用需要点击"连接设备"按钮，<br/>选择您的键盘设备进行授权。</p>
+      <p style="color: #909399; font-size: 12px; margin-top: 20px;">
+        授权后，浏览器会记住您的设备，下次自动连接。
+      </p>
+    </div>
+    <template #footer>
+      <el-button type="primary" @click="showPermissionGuide = false">知道了</el-button>
+    </template>
+  </el-dialog>
 </template>
 <script setup>
 import CommonHeader from '@/components/CommonHeader.vue';
+import CommonFoot from '@/components/CommonFoot.vue';
 import useUserStore from '@/stores/useUserStore'
 import { ref , onMounted , onUnmounted } from 'vue'
 import { ElMessage } from 'element-plus'
@@ -132,6 +153,7 @@ const noDeviceDialogVisible = ref(false);
 const scanTimer = ref(null)
 const deviceCheckTimer = ref(null)
 const isDeviceConnected = ref(false)
+const isBootloaderModeNow = ref(false); // 添加bootloader模式状态
 
 const router = useRouter();
 const useUserstore = useUserStore();
@@ -142,66 +164,233 @@ const configData = ref(null)
 const MSG_LEN = 32
 const isConnected = ref(false);
 const initbootloader = ref(false);
+const showPermissionGuide = ref(false);
+const STORAGE_KEYS = {
+  DEVICE_INFO: 'keyboard_device_info',
+  PROJECT_DATA: 'keyboard_project_data',
+  DEVICE_UID: 'keyboard_device_uid',
+  KEYBOARD_CONFIG: 'keyboard_config_data',
+  MAXXTIER: 'keyboard_maxtier'
+}
+
+// 保存设备配置到本地存储
+const saveKeyboardConfigToStorage = (keyboardData) => {
+  if (keyboardData) {
+    localStorage.setItem(STORAGE_KEYS.KEYBOARD_CONFIG, JSON.stringify(keyboardData))
+  }
+}
+
+// 从本地存储获取设备配置
+const getKeyboardConfigFromStorage = () => {
+  const stored = localStorage.getItem(STORAGE_KEYS.KEYBOARD_CONFIG)
+  if (stored) {
+    try {
+      return JSON.parse(stored)
+    } catch (e) {
+      return null
+    }
+  }
+  return null
+}
+
+// 保存maxtier到本地存储
+const saveMaxtierToStorage = (maxtier) => {
+  if (maxtier !== undefined && maxtier !== null) {
+    localStorage.setItem(STORAGE_KEYS.MAXXTIER, maxtier.toString())
+  }
+}
+
+// 从本地存储获取maxtier
+const getMaxtierFromStorage = () => {
+  const stored = localStorage.getItem(STORAGE_KEYS.MAXXTIER)
+  if (stored) {
+    return parseInt(stored)
+  }
+  return null
+}
+
+// 清除所有设备相关的本地存储
+const clearDeviceStorage = () => {
+  localStorage.removeItem(STORAGE_KEYS.DEVICE_INFO)
+  localStorage.removeItem(STORAGE_KEYS.PROJECT_DATA)
+  localStorage.removeItem(STORAGE_KEYS.DEVICE_UID)
+  localStorage.removeItem(STORAGE_KEYS.KEYBOARD_CONFIG)
+  localStorage.removeItem(STORAGE_KEYS.MAXXTIER)
+}
+
+// 恢复设备配置从本地存储
+const restoreDeviceConfigFromStorage = () => {
+    const savedConfig = getKeyboardConfigFromStorage();
+    if (savedConfig && !useUserstore.keyboard) {
+      if (savedConfig && typeof savedConfig === 'object') {
+        useUserstore.keyboard = savedConfig;
+      }
+    }
+    
+    const savedMaxtier = getMaxtierFromStorage();
+    if (savedMaxtier !== null && !useUserstore.maxtier) {
+      if (typeof savedMaxtier === 'number' && savedMaxtier > 0) {
+        useUserstore.maxtier = savedMaxtier;
+      }
+    }
+};
+
+
+
+// 检测是否处于bootloader模式
+const isBootloaderMode = async () => {
+  try {
+    const devices = await navigator.hid.getDevices();
+    const bootloaderDevice = devices.find(device => 
+      device.vendorId === 0x1234 && device.productId === 0x5678
+    );
+    const isBootloader = !!bootloaderDevice;
+    isBootloaderModeNow.value = isBootloader; // 更新bootloader模式状态
+    return isBootloader;
+  } catch (error) {
+    isBootloaderModeNow.value = false;
+    return false;
+  }
+};
 
 const checkDeviceConnection = async () => {
   try {
     const devices = await navigator.hid.getDevices();
-    const normalDevice = devices.find(device => 
-      device.collections?.some(collection => 
-        collection.usagePage === 0xff60 && collection.usage === 0x61
-      ) ||
-      device.collections?.some(collection => 
-        collection.usagePage === 0xda10 && collection.usage === 0x18
-      )
-    );
+    if (devices.length === 0) {
+      if (!isBootloaderModeNow.value && !noDeviceDialogVisible.value) {
+        noDeviceDialogVisible.value = true;
+        useUserstore.init = true;
+      }
+      isDeviceConnected.value = false;
+      return false;
+    }
+
     const bootloaderDevice = devices.find(device => 
-      device.vendorId === 0x1234 && productId === 0x5678
+      device.vendorId === 0x1234 && device.productId === 0x5678
     );
     
-    const connected = !!(normalDevice || bootloaderDevice);
+    if (bootloaderDevice && !useUserstore.showFirmwareDialog && !isBootloaderModeNow.value) {
+      isBootloaderModeNow.value = true;
+      useUserstore.hidDevice = bootloaderDevice;
+      noDeviceDialogVisible.value = false;
+      useUserstore.init = false;
+      
+      // 停止设备监控
+      if (deviceCheckTimer.value) {
+        clearInterval(deviceCheckTimer.value);
+        deviceCheckTimer.value = null;
+      }
+      
+      // 跳转到设置页面并打开固件更新对话框
+      router.push('/seting');
+      await new Promise(resolve => setTimeout(resolve, 100));
+      useUserstore.showFirmwareDialog = true;
+      return true;
+    }
     
-    // 如果设备连接状态发生变化
+    // 检测普通设备
+    const normalDevice = devices.find(device => {
+      if (device.vendorId === 4660) {
+        return true;
+      }
+      if (device.collections && device.collections.length > 0) {
+        return device.collections.some(collection => 
+          (collection.usagePage === 0xff60 && collection.usage === 0x61) ||
+          (collection.usagePage === 0xda10 && collection.usage === 0x18)
+        );
+      }
+      return false;
+    });
+
+    const connected = !!(normalDevice || bootloaderDevice);
+    const isBootloader = !!bootloaderDevice;
+    
+    isBootloaderModeNow.value = isBootloader;
+    
     if (isDeviceConnected.value !== connected) {
       isDeviceConnected.value = connected;
-        router.push('/home');
-      if (!connected) {
+      
+      if (!connected && !isBootloader) {
         noDeviceDialogVisible.value = true;
         useUserstore.hidDevice = null;
         useUserstore.keyboard = null;
         ElMessage.warning('设备已断开连接');
-      } else {
+      } else if (connected) {
         deviceStatus.value = '请重新连接';
         noDeviceDialogVisible.value = false;
-        useUserstore.init = true;
+        
+        if (!isBootloader) {
+          useUserstore.init = true;
+          restoreDeviceConfigFromStorage();
+        } else {
+          useUserstore.init = false;
+        }
       }
     }
     
     return connected;
   } catch (error) {
-    console.error('检测设备连接状态失败:', error);
+    // console.error('检测设备连接状态失败:', error);
     return false;
   }
 };
-
 const startDeviceMonitoring = () => {
   checkDeviceConnection();
-  deviceCheckTimer.value = setInterval(() => {
-    checkDeviceConnection();
+  deviceCheckTimer.value = setInterval(async () => {
+    if (isBootloaderModeNow.value) {
+      return;
+    }
+    await checkDeviceConnection();
   }, 500);
 };
 
-onMounted(async() => {
-  checkDevices();
-  startDeviceMonitoring();
-  scanTimer.value = setInterval(() => {
-    if (noDeviceDialogVisible.value) {
-      checkDevices()
+onMounted(async () => {
+  let permittedDevices = [];
+  try {
+    permittedDevices = await navigator.hid.getDevices();
+    if (permittedDevices.length === 0) {
+      if (import.meta.env.MODE === 'production') {
+        showPermissionGuide.value = true;
+        ElMessage.warning('首次使用需要手动连接设备授权，请点击"连接设备"按钮', 5000);
+      }
     }
-  }, 500)
-
-  const init =  localStorage.getItem('bootloader');
-  const devicess = await navigator.hid.getDevices();
-  const initDevice = devicess.find(device => {
+  } catch (error) {
+    // console.error('获取已授权设备失败:', error);
+  }
+  
+  restoreDeviceConfigFromStorage();
+  await isBootloaderMode();
+  const devices = await navigator.hid.getDevices();
+  const bootloaderDevice = devices.find(device => 
+    device.vendorId === 0x1234 && device.productId === 0x5678
+  );
+  if (bootloaderDevice) {
+    useUserstore.hidDevice = bootloaderDevice;
+    isDeviceConnected.value = true;
+    noDeviceDialogVisible.value = false;
+    useUserstore.init = false;
+    isBootloaderModeNow.value = true;
+    
+    // 停止设备监控
+    if (deviceCheckTimer.value) {
+      clearInterval(deviceCheckTimer.value);
+      deviceCheckTimer.value = null;
+    }
+    router.push('/seting');
+    await new Promise(resolve => setTimeout(resolve, 100));
+    useUserstore.showFirmwareDialog = true;
+    return;
+  }
+  if (permittedDevices.length > 0 || import.meta.env.MODE === 'development') {
+    checkDevices();
+    startDeviceMonitoring();
+  } else {
+    noDeviceDialogVisible.value = true;
+    useUserstore.init = true;
+  }
+  
+  const init = localStorage.getItem('bootloader');
+  const initDevice = devices.find(device => {
     return (
       (device.collections?.some(collection => 
         collection.usagePage === 0xff60 && collection.usage === 0x61
@@ -211,25 +400,30 @@ onMounted(async() => {
       ))
     );
   });
+  
   if(initDevice){
     isDeviceConnected.value = true;
     return;
   }
+  
   if(init == 1){
-    const devices = await navigator.hid.getDevices();
-    const bootloaderDevice = devices.find(device => 
+    const bootloaderDeviceFromStorage = devices.find(device => 
       device.vendorId === 0x1234 && device.productId === 0x5678
     );
-    if (bootloaderDevice) {
-      useUserstore.hidDevice = bootloaderDevice;
+    if (bootloaderDeviceFromStorage && !bootloaderDevice) {
+      useUserstore.hidDevice = bootloaderDeviceFromStorage;
       isDeviceConnected.value = true;
-      router.push('/'+'seting')
-      useUserstore.showFirmwareDialog = true
+      noDeviceDialogVisible.value = false;
+      useUserstore.init = false;
+      router.push('/seting');
+      useUserstore.showFirmwareDialog = true;
     }
-  }else {
-    if(!noDeviceDialogVisible.value){
+  } else {
+    // 检查是否处于bootloader模式
+    const isBootloader = await isBootloaderMode();
+    if(!noDeviceDialogVisible.value && !isBootloader && permittedDevices.length === 0){
       initbootloader.value = true;
-    }    
+    }
   }
 });
 
@@ -245,12 +439,18 @@ onUnmounted(() => {
 const checkDevices = async () => {
     try {
       const connected = await checkDeviceConnection();
-      if (!connected) {
+      const isBootloader = await isBootloaderMode();
+      
+      if (!connected && !isBootloader) {
         noDeviceDialogVisible.value = true;
       } else {
         noDeviceDialogVisible.value = false;
         deviceStatus.value = '请重新连接';
-        useUserstore.init = true;
+        if (!isBootloader) {
+          useUserstore.init = true;
+        } else {
+          useUserstore.init = false;
+        }
       }
     } catch (error) {
       ElMessage.error("设备检查失败，请刷新页面重试");
@@ -258,44 +458,73 @@ const checkDevices = async () => {
 };
 
 const setinitbootloader = async () => {
+  try {
     const devices = await navigator.hid.requestDevice({
       filters: [{ vendorId: 0x1234, productId: 0x5678 }]
-    })
-    if (devices[0]) {
-      localStorage.setItem('bootloader',1);
-      isDeviceConnected.value = true; // 更新连接状态
-      router.push('/'+'seting')
-      useUserstore.showFirmwareDialog = true
+    });
+    
+    if (devices && devices[0]) {
+      localStorage.setItem('bootloader', '1');
+      isDeviceConnected.value = true;
+      useUserstore.init = false;
+      noDeviceDialogVisible.value = false;
+      isBootloaderModeNow.value = true;
+      if (deviceCheckTimer.value) {
+        clearInterval(deviceCheckTimer.value);
+        deviceCheckTimer.value = null;
+      }
+      await new Promise(resolve => setTimeout(resolve, 100));
+      
+      router.push('/seting');
+      useUserstore.showFirmwareDialog = true;
       initbootloader.value = false;
-      await new Promise(resolve => setTimeout(resolve, 500));
     }
-}
+  } catch (error) {
+    // console.error('请求 bootloader 设备失败:', error);
+    // ElMessage.error('连接 bootloader 设备失败');
+  }
+};
 
 // 设备连接函数
 const connectDevice = async () => {
   try {
     isConnected.value = true;
     deviceStatus.value = "正在请求设备..."
+    
+    // 请求设备授权
     const devices = await navigator.hid.requestDevice({
-      filters: [{ usagePage: 0xff60, usage: 0x61 },{ usagePage: 0xda10, usage: 0x18 }]
+      filters: [
+        { usagePage: 0xff60, usage: 0x61 },
+        { usagePage: 0xda10, usage: 0x18 },
+        { vendorId: 0x1234, productId: 0x5678 }
+      ]
     })
      
     if (devices.length === 0) {
       deviceStatus.value = "未选择任何设备"
+      // ElMessage.warning('未选择任何设备，请重试'); 
       return
     }
+    
     useUserstore.hidDevice = devices[0]
     useUserstore.name = useUserstore.hidDevice.productName;
     deviceStatus.value = `正在连接设备: ${useUserstore.hidDevice.productName}...`
+    
     if(!useUserstore.hidDevice.opened){
         await useUserstore.hidDevice.open()
-    }   
+    }
+    
     deviceStatus.value = `已连接设备: ${useUserstore.hidDevice.productName}`
+    
+    // 设置 inputreport 监听
     useUserstore.hidDevice.addEventListener("inputreport", event => {
         const data = new Uint8Array(event.data.buffer)
         logReceivedData(data)
     })
+    
     await sleep1Seconds();
+    
+    // 发送初始化命令
     const hexString = inputData.value.trim()
     const hexArray = hexString.split(/\s+/)
     const uint8Array = new Uint8Array(32)
@@ -307,25 +536,40 @@ const connectDevice = async () => {
       }
     }
     await useUserstore.hidDevice.sendReport(0x0, uint8Array)
+    
     await sleep1Seconds();
     await fetchConfig();
     await sleep1Seconds();
     await sendSpecificCommand();
     await sleep1Seconds();
     await fetchConfig();
+    
     if (useUserstore.keyboard) {
+         saveKeyboardConfigToStorage(useUserstore.keyboard)
+         if (useUserstore.maxtier !== undefined) {
+           saveMaxtierToStorage(useUserstore.maxtier)
+         }
+         
          ElMessage.success('设备连接成功');
          useUserstore.init = false;
          useUserstore.isConnecting = false;
-         isDeviceConnected.value = true; // 更新连接状态
-         noDeviceDialogVisible.value = false; // 关闭断开连接对话框
+         isDeviceConnected.value = true;
+         noDeviceDialogVisible.value = false;
+         isBootloaderModeNow.value = false;
+         
+         // 连接成功后重新启动设备监控
+         if (deviceCheckTimer.value) {
+           clearInterval(deviceCheckTimer.value);
+         }
+         startDeviceMonitoring();
     } else {
         throw new Error("键盘配置数据获取失败");
     }
+    
     await sleep1Seconds();
     await fetchExtraPages();
   } catch (error) {
-    ElMessage.error(`连接失败: ${error.message || "未知错误"}`);
+    // ElMessage.error(`连接失败: ${error.message || "未知错误"}`);
   } finally {
     isConnected.value = false;
   }
@@ -371,13 +615,15 @@ const fetchConfig = async () => {
         const payloadArray = Array.from(payload);
         const result = await JosnGet(payloadArray);
         useUserstore.keyboard = result.data
+        // 保存配置到本地存储
+        saveKeyboardConfigToStorage(result.data)
       } catch (e) {
         configData.value = { error: "解析JSON失败", raw: Array.from(payload) }
-        ElMessage.warning("配置获取成功但解析失败")
+        // ElMessage.warning("配置获取成功但解析失败")
       }
     }
   } catch (error) {
-    ElMessage.error(`获取配置失败: ${error.message}`)
+    // ElMessage.error(`获取配置失败: ${error.message}`)
     deviceStatus.value = `获取配置失败: ${error.message}`
   }
 }
@@ -400,7 +646,6 @@ const fetchExtraPages = async () => {
     await waitForResponse(1000);
     useUserstore.windows = await waitForResponse(1000);
   } catch (error) {
-    console.error('查询额外页面失败:', error);
   }
 };
 
@@ -440,8 +685,9 @@ const sendSpecificCommand = async () => {
     const response = await waitForSpecificResponse(1000);
     if (response && response.length >= 2 && response[0] === 0x11) {
       useUserstore.maxtier = response[1];
+      // 保存maxtier到本地存储
+      saveMaxtierToStorage(response[1]);
     }
-
 };
 
 const waitForDeviceResponse = (timeout) => {
@@ -501,8 +747,6 @@ function sleep1Seconds() {
     width: 100%;
     background-color: #121212;
 }
-
-
 
 .settings-container {
   max-width: 1000px;
@@ -779,5 +1023,9 @@ function sleep1Seconds() {
 @keyframes bounce {
   0%, 100% { transform: translateY(0); }
   50% { transform: translateY(-10px); }
+}
+
+.foot{
+  color: #000;
 }
 </style>
